@@ -436,6 +436,8 @@
 .tb-bar { height: 6px; margin-top: 8px; border-radius: 999px; background: color-mix(in srgb, var(--tb-ink) 9%, transparent); overflow: hidden; }
 .tb-bar i { display: block; height: 100%; border-radius: inherit; background: var(--tb-accent, var(--tb-brand)); transition: width .45s ease; }
 .tb-prose { white-space: pre-wrap; font-size: 12.5px; line-height: 20px; }
+/* 备注可以很长（上限 20000 字），详情里限高滚动，别把面板撑爆 */
+.tb-prose-note { max-height: 320px; overflow: auto; padding-right: 4px; }
 .tb-result {
   padding: 11px 12px;
   max-height: 300px;

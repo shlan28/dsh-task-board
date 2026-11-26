@@ -940,7 +940,7 @@ function AddDialog({ t, defaultColumn, tags, workspaces, spaceId }) {
       React.createElement('textarea', {
         rows: 3,
         value: note,
-        maxLength: 4000,
+        maxLength: 20000, // 与 host 侧 NOTE_MAX 保持一致
         placeholder: t('Any details, links, or acceptance criteria.'),
         onChange: event => setNote(event.target.value),
       }),
@@ -1286,7 +1286,7 @@ function DetailSheet({ task, t, workspaces }) {
             'section',
             { className: 'tb-block' },
             React.createElement('h4', null, t('Description')),
-            React.createElement('p', { className: 'tb-prose' }, task.note),
+            React.createElement('div', { className: 'tb-prose tb-prose-note' }, task.note),
           )
         : null,
       React.createElement(

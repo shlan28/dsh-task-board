@@ -2,7 +2,7 @@
 import { realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
-import { Board, COLUMNS, DEFAULT_SPACE_ID, EXECUTORS, normalizeClock } from './board.js'
+import { Board, COLUMNS, DEFAULT_SPACE_ID, EXECUTORS, normalizeClock, noteOverflow } from './board.js'
 import { CodexAgent } from './codex.js'
 import { RruleError, nextOccurrence } from './rrule.js'
 
@@ -958,6 +958,8 @@ export function apply(ctx) {
         const space = spaceBy(body.spaceId)
         if (!space) return fail('空间不存在')
         if (body?.executor !== undefined && !EXECUTORS.has(body.executor)) return fail(`未知执行者：${body.executor}`)
+        const overlong = noteOverflow(body?.note)
+        if (overlong) return fail(overlong)
         let workspace = null
         if (hasWorkspaceInput(body)) {
           const picked = typeof body.workspace === 'string' ? await settleWorkspaceText(body.workspace) : await settleWorkspace(body)
@@ -980,6 +982,8 @@ export function apply(ctx) {
       case 'update': {
         const task = board.find(id)
         if (!task) return fail('任务不存在')
+        const overlong = noteOverflow(body?.note)
+        if (overlong) return fail(overlong)
         if (body?.executor !== undefined && body.executor !== task.executor) {
           const switched = await switchExecutor(task, body.executor)
           if (!switched.ok) return fail(switched.error)
@@ -1134,7 +1138,7 @@ export function apply(ctx) {
               },
               name: { type: 'string', description: 'For addSpace: name of the new space.' },
               title: { type: 'string', description: 'Card title.' },
-              note: { type: 'string', description: 'Card details or acceptance criteria.' },
+              note: { type: 'string', description: 'Card details or acceptance criteria. Up to 20000 characters; longer input is rejected.' },
               tag: { type: 'string', description: 'Short label shown as a chip, such as 研发 or 写作.' },
               column: { type: 'string', enum: COLUMNS, description: 'Board column.' },
               progress: { type: 'number', description: 'Progress 0-100.' },
@@ -1186,6 +1190,8 @@ export function apply(ctx) {
               case 'add': {
                 if (!args?.title) return fail('标题不能为空')
                 if (args?.executor !== undefined && !EXECUTORS.has(args.executor)) return fail(`未知执行者：${args.executor}`)
+                const overlong = noteOverflow(args?.note)
+                if (overlong) return fail(overlong)
                 const space = args?.space ? spaceBy(String(args.space)) : board.space()
                 if (!space) return fail(`找不到空间：${args.space}`)
                 const picked = await toolWorkspace(args, actorSessionId)
@@ -1247,6 +1253,8 @@ export function apply(ctx) {
               case 'update': {
                 const task = board.find(id)
                 if (!task) return fail('任务不存在')
+                const overlong = noteOverflow(args?.note)
+                if (overlong) return fail(overlong)
                 if (args?.executor !== undefined && args.executor !== task.executor) {
                   const switched = await switchExecutor(task, args.executor)
                   if (!switched.ok) return fail(switched.error)

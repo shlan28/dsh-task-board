@@ -12,6 +12,15 @@ const WEEKDAY_SET = new Set(WEEKDAYS)
 const AUTOMATION_FREQUENCIES = new Set(['hourly', 'daily', 'weekly', 'custom'])
 const FILE_VERSION = 4
 export const EXECUTORS = new Set(['dsh', 'codex'])
+/** 卡片备注上限。超长在写入前报错，不做静默截断（见 docs/plans/2026-11-note-length.md）。 */
+export const NOTE_MAX = 20000
+
+/** 备注超上限时返回可读报错，否则 null。 */
+export function noteOverflow(value) {
+  if (typeof value !== 'string') return null
+  const length = value.trim().length
+  return length > NOTE_MAX ? `备注最多 ${NOTE_MAX} 字，当前 ${length} 字，请精简后再写入` : null
+}
 
 const clampProgress = (value) => {
   const number = Number(value)
@@ -127,7 +136,7 @@ function normalizeTask(raw, fallbackSpaceId = DEFAULT_SPACE_ID) {
   const task = {
     id: typeof raw?.id === 'string' ? raw.id : newId(),
     title: text(raw?.title, 200) || '未命名任务',
-    note: text(raw?.note, 4000),
+    note: text(raw?.note, NOTE_MAX),
     tag: text(raw?.tag, 24),
     spaceId: text(raw?.spaceId, 60) || fallbackSpaceId,
     column: COLUMN_SET.has(raw?.column) ? raw.column : 'todo',
@@ -396,7 +405,7 @@ export class Board {
     const task = this.find(id)
     if (!task) return null
     if (patch.title !== undefined) task.title = text(patch.title, 200) || task.title
-    if (patch.note !== undefined) task.note = text(patch.note, 4000)
+    if (patch.note !== undefined) task.note = text(patch.note, NOTE_MAX)
     if (patch.tag !== undefined) task.tag = text(patch.tag, 24)
     if (patch.progress !== undefined) task.progress = clampProgress(patch.progress)
     if (patch.sessionId !== undefined) task.sessionId = text(patch.sessionId, 200) || null
