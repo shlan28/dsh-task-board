@@ -1099,6 +1099,7 @@ function DetailSheet({ task, t, workspaces }) {
   const [titleEditing, setTitleEditing] = React.useState(false)
   const [titleDraft, setTitleDraft] = React.useState('')
   const [titleSaving, setTitleSaving] = React.useState(false)
+  const [columnSaving, setColumnSaving] = React.useState(false)
   React.useEffect(() => {
     setConfirmDelete(false)
     setConfirmRemove(false)
@@ -1107,6 +1108,7 @@ function DetailSheet({ task, t, workspaces }) {
     setNoteSaving(false)
     setTitleEditing(false)
     setTitleSaving(false)
+    setColumnSaving(false)
   }, [task.id])
   const meta = COLUMN_META[task.column]
   const running = isRunning(task)
@@ -1119,6 +1121,15 @@ function DetailSheet({ task, t, workspaces }) {
     if (next === task.executor || running) return
     const result = await actions.update(task.id, { executor: next })
     if (result) notify(result.warning || t('Executor updated'), { error: Boolean(result.warning) })
+  }
+
+  // 手动改状态：走和拖拽同一个 move 接口，自动化卡的暂停/恢复仍在 Host 侧同步。
+  const changeColumn = async next => {
+    if (next === task.column || columnSaving) return
+    setColumnSaving(true)
+    const result = await actions.move(task.id, next)
+    setColumnSaving(false)
+    if (result) notify(result.warning || t('Status updated'), { error: Boolean(result.warning) })
   }
   const savedWorkspace = task.workspacePath
     ? workspaceList.find(entry => entry.id === task.workspaceId) || workspaceList.find(entry => entry.path === task.workspacePath)
@@ -1372,6 +1383,34 @@ function DetailSheet({ task, t, workspaces }) {
           React.createElement('b', null, `${task.progress}%`),
         ),
         React.createElement('div', { className: 'tb-bar' }, React.createElement('i', { style: { width: `${task.progress}%` } })),
+      ),
+      React.createElement(
+        'section',
+        { className: 'tb-block' },
+        React.createElement('h4', null, t('Status')),
+        React.createElement(
+          'div',
+          { className: 'tb-seg tb-status-seg', role: 'group', 'aria-label': t('Status') },
+          Object.keys(COLUMN_META).map(key =>
+            React.createElement(
+              'button',
+              {
+                key,
+                type: 'button',
+                className: task.column === key ? 'is-on' : '',
+                style: { '--tb-accent': COLUMN_META[key].accent },
+                'aria-pressed': task.column === key,
+                disabled: columnSaving,
+                onClick: () => changeColumn(key),
+              },
+              React.createElement('i'),
+              t(COLUMN_META[key].key),
+            ),
+          ),
+        ),
+        task.automation
+          ? React.createElement('p', { className: 'tb-hint' }, t('Done pauses the automation; moving the card out resumes it.'))
+          : null,
       ),
       React.createElement(
         'section',

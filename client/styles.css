@@ -703,6 +703,7 @@
 .tb-agent-status.is-error .tb-agentdot, .tb-agent-status.is-no-codex .tb-agentdot, .tb-agent-status.is-no-adapter .tb-agentdot { background: #dd625c; }
 .tb-chip.is-codex { background: color-mix(in srgb, #7c6cf0 14%, var(--tb-surface)); color: color-mix(in srgb, #5b4bd0 78%, var(--tb-ink)); }
 .tb-exec-seg { margin-top: 2px; }
+.tb-status-seg { margin-top: 2px; }
 .tb-agent-form { gap: 12px; }
 .tb-agent-status {
   display: flex;
