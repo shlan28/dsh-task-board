@@ -5,11 +5,13 @@ import { doneInRange } from './done-range.js'
 import {
   IconAgent,
   IconChat,
+  IconCheck,
   IconChevron,
   IconClock,
   IconExternal,
   IconFolder,
   IconLayers,
+  IconPencil,
   IconPlay,
   IconPlus,
   IconRefresh,
@@ -1094,12 +1096,17 @@ function DetailSheet({ task, t, workspaces }) {
   const [noteEditing, setNoteEditing] = React.useState(false)
   const [noteDraft, setNoteDraft] = React.useState('')
   const [noteSaving, setNoteSaving] = React.useState(false)
+  const [titleEditing, setTitleEditing] = React.useState(false)
+  const [titleDraft, setTitleDraft] = React.useState('')
+  const [titleSaving, setTitleSaving] = React.useState(false)
   React.useEffect(() => {
     setConfirmDelete(false)
     setConfirmRemove(false)
     setEditing(false)
     setNoteEditing(false)
     setNoteSaving(false)
+    setTitleEditing(false)
+    setTitleSaving(false)
   }, [task.id])
   const meta = COLUMN_META[task.column]
   const running = isRunning(task)
@@ -1160,6 +1167,23 @@ function DetailSheet({ task, t, workspaces }) {
     }
   }
 
+  const startTitleEdit = () => {
+    setTitleDraft(task.title)
+    setTitleEditing(true)
+  }
+
+  const saveTitle = async () => {
+    const next = titleDraft.trim().slice(0, 200)
+    if (!next || titleSaving) return
+    setTitleSaving(true)
+    const result = await actions.update(task.id, { title: next })
+    setTitleSaving(false)
+    if (result) {
+      setTitleEditing(false)
+      notify(t('Title updated'))
+    }
+  }
+
   const startNoteEdit = () => {
     setNoteDraft(task.note || '')
     setNoteEditing(true)
@@ -1209,11 +1233,58 @@ function DetailSheet({ task, t, workspaces }) {
     if (result) notify(t('Card deleted'))
   }
 
+  const cancelEdits = () => {
+    if (titleEditing) {
+      setTitleEditing(false)
+      return true
+    }
+    if (noteEditing) {
+      setNoteEditing(false)
+      return true
+    }
+    return false
+  }
+
   return React.createElement(
     Modal,
     {
       side: true,
       title: task.title,
+      titleNode: titleEditing
+        ? React.createElement(
+            'div',
+            { className: 'tb-title-edit' },
+            React.createElement('input', {
+              value: titleDraft,
+              maxLength: 200,
+              autoFocus: true,
+              'aria-label': t('Title'),
+              onChange: event => setTitleDraft(event.target.value),
+              onKeyDown: event => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  void saveTitle()
+                }
+              },
+            }),
+          )
+        : undefined,
+      actions: titleEditing
+        ? React.createElement(
+            React.Fragment,
+            null,
+            React.createElement(IconButton, {
+              icon: IconCheck,
+              label: t('Save'),
+              disabled: titleSaving || !titleDraft.trim(),
+              onClick: saveTitle,
+            }),
+            React.createElement(IconButton, { icon: IconX, label: t('Cancel'), onClick: () => setTitleEditing(false) }),
+          )
+        : React.createElement(IconButton, { icon: IconPencil, label: t('Rename'), onClick: startTitleEdit }),
+      onEscape: () => {
+        if (!cancelEdits()) closeDetail()
+      },
       onClose: closeDetail,
       footer: React.createElement(
         React.Fragment,

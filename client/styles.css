@@ -376,6 +376,21 @@
 .tb-sheet { width: min(468px, 100%); animation: tb-slide .24s cubic-bezier(.2, .8, .2, 1) both; }
 .tb-dialog-head { display: flex; align-items: center; gap: 10px; padding: 17px 18px 11px 20px; }
 .tb-dialog-head h2 { flex: 1; min-width: 0; font-size: 15.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-dialog-head-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+/* 抽屉标题原位编辑：输入框顶掉 h2 的位置，宽度跟着标题区走 */
+.tb-title-edit { flex: 1; min-width: 0; display: flex; }
+.tb-title-edit input {
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--tb-brand) 48%, var(--tb-line));
+  background: color-mix(in srgb, var(--tb-surface) 70%, transparent);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--tb-ink);
+  outline: none;
+}
+.tb-title-edit input:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--tb-brand) 13%, transparent); }
 .tb-dialog-body { flex: 1; min-height: 0; overflow-y: auto; padding: 3px 20px 20px; }
 .tb-dialog-foot {
   display: flex;

@@ -57,6 +57,9 @@ export const IconLayers = props => React.createElement(Svg, props,
   React.createElement('path', { d: 'M12 3.6l8.4 4.2-8.4 4.2-8.4-4.2 8.4-4.2z' }),
   React.createElement('path', { d: 'M4.2 12l7.8 3.9 7.8-3.9' }),
   React.createElement('path', { d: 'M4.2 16.2l7.8 3.9 7.8-3.9' }))
+export const IconPencil = props => React.createElement(Svg, props,
+  React.createElement('path', { d: 'M4.5 19.5h4L19 9a2.1 2.1 0 000-3l-1-1a2.1 2.1 0 00-3 0L4.5 15.5v4z' }),
+  React.createElement('path', { d: 'M13.8 6.2l4 4' }))
 export const IconRefresh = props => React.createElement(Svg, props,
   React.createElement('path', { d: 'M20 11a8 8 0 10-2.6 6.3' }),
   React.createElement('path', { d: 'M20 5v6h-6' }))

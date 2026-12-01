@@ -41,19 +41,20 @@ export function StatusPill({ column, label, accent }) {
   )
 }
 
-export function Modal({ title, onClose, children, footer, width = 480, side = false }) {
+export function Modal({ title, titleNode, actions, onEscape, onClose, children, footer, width = 480, side = false }) {
   const t = useT()
   const titleId = React.useId()
   React.useEffect(() => {
     const onKey = event => {
       if (event.key === 'Escape') {
         event.stopPropagation()
-        onClose()
+        // 编辑中按 Esc 先收起编辑器，别把整个抽屉关掉丢掉草稿
+        ;(onEscape || onClose)()
       }
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [onClose])
+  }, [onClose, onEscape])
 
   return React.createElement(
     'div',
@@ -69,13 +70,14 @@ export function Modal({ title, onClose, children, footer, width = 480, side = fa
         className: side ? 'tb-sheet' : 'tb-dialog',
         role: 'dialog',
         'aria-modal': 'true',
-        'aria-labelledby': titleId,
+        ...(titleNode ? { 'aria-label': String(title || '') } : { 'aria-labelledby': titleId }),
         style: { width: side ? undefined : width },
       },
       React.createElement(
         'header',
         { className: 'tb-dialog-head' },
-        React.createElement('h2', { id: titleId }, title),
+        titleNode || React.createElement('h2', { id: titleId }, title),
+        actions ? React.createElement('div', { className: 'tb-dialog-head-actions' }, actions) : null,
         React.createElement(IconButton, { icon: IconX, label: t('Close'), onClick: onClose }),
       ),
       React.createElement('div', { className: 'tb-dialog-body' }, children),
