@@ -1091,10 +1091,15 @@ function DetailSheet({ task, t, workspaces }) {
   const [editing, setEditing] = React.useState(false)
   const [saving, setSaving] = React.useState(false)
   const [draft, setDraft] = React.useState(defaultAutomation)
+  const [noteEditing, setNoteEditing] = React.useState(false)
+  const [noteDraft, setNoteDraft] = React.useState('')
+  const [noteSaving, setNoteSaving] = React.useState(false)
   React.useEffect(() => {
     setConfirmDelete(false)
     setConfirmRemove(false)
     setEditing(false)
+    setNoteEditing(false)
+    setNoteSaving(false)
   }, [task.id])
   const meta = COLUMN_META[task.column]
   const running = isRunning(task)
@@ -1152,6 +1157,22 @@ function DetailSheet({ task, t, workspaces }) {
     if (result) {
       setEditing(false)
       notify(result.warning ? result.warning : t('Automation updated'), { error: Boolean(result.warning) })
+    }
+  }
+
+  const startNoteEdit = () => {
+    setNoteDraft(task.note || '')
+    setNoteEditing(true)
+  }
+
+  const saveNote = async () => {
+    if (noteSaving) return
+    setNoteSaving(true)
+    const result = await actions.update(task.id, { note: noteDraft })
+    setNoteSaving(false)
+    if (result) {
+      setNoteEditing(false)
+      notify(t('Description updated'))
     }
   }
 
@@ -1281,14 +1302,59 @@ function DetailSheet({ task, t, workspaces }) {
         ),
         React.createElement('div', { className: 'tb-bar' }, React.createElement('i', { style: { width: `${task.progress}%` } })),
       ),
-      task.note
-        ? React.createElement(
-            'section',
-            { className: 'tb-block' },
-            React.createElement('h4', null, t('Description')),
-            React.createElement('div', { className: 'tb-prose tb-prose-note' }, task.note),
-          )
-        : null,
+      React.createElement(
+        'section',
+        { className: 'tb-block tb-auto-block' },
+        React.createElement(
+          'div',
+          { className: 'tb-auto-head' },
+          React.createElement('h4', null, t('Description')),
+        ),
+        noteEditing
+          ? React.createElement(
+              React.Fragment,
+              null,
+              React.createElement(
+                'div',
+                { className: 'tb-field tb-note-field' },
+                React.createElement('textarea', {
+                  rows: 6,
+                  value: noteDraft,
+                  maxLength: 20000, // 与 host 侧 NOTE_MAX 保持一致
+                  autoFocus: true,
+                  'aria-label': t('Description'),
+                  placeholder: t('Any details, links, or acceptance criteria.'),
+                  onChange: event => setNoteDraft(event.target.value),
+                }),
+              ),
+              React.createElement(
+                'div',
+                { className: 'tb-auto-actions' },
+                React.createElement('button', { type: 'button', className: 'tb-btn', onClick: () => setNoteEditing(false) }, t('Cancel')),
+                React.createElement(
+                  'button',
+                  { type: 'button', className: 'tb-btn is-primary', disabled: noteSaving, onClick: saveNote },
+                  t('Save'),
+                ),
+              ),
+            )
+          : React.createElement(
+              React.Fragment,
+              null,
+              task.note
+                ? React.createElement('div', { className: 'tb-prose tb-prose-note' }, task.note)
+                : React.createElement('p', { className: 'tb-muted' }, t('No description yet.')),
+              React.createElement(
+                'div',
+                { className: 'tb-auto-actions' },
+                React.createElement(
+                  'button',
+                  { type: 'button', className: 'tb-btn', onClick: startNoteEdit },
+                  task.note ? t('Edit description') : t('Add description'),
+                ),
+              ),
+            ),
+      ),
       React.createElement(
         'section',
         { className: 'tb-block' },

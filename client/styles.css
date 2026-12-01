@@ -438,6 +438,8 @@
 .tb-prose { white-space: pre-wrap; font-size: 12.5px; line-height: 20px; }
 /* 备注可以很长（上限 20000 字），详情里限高滚动，别把面板撑爆 */
 .tb-prose-note { max-height: 320px; overflow: auto; padding-right: 4px; }
+/* 详情里改说明：多行文本域给足高度，长说明不至于只露三行 */
+.tb-note-field textarea { min-height: 132px; font-size: 12.5px; line-height: 20px; }
 .tb-result {
   padding: 11px 12px;
   max-height: 300px;
