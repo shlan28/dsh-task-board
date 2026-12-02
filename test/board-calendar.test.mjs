@@ -34,9 +34,10 @@ test('日程：新建后进入 list，revision 变化，并随看板落盘', asy
 
     await board.flushNow()
     const saved = JSON.parse(await readFile(join(dir, 'board.json'), 'utf8'))
-    assert.equal(saved.version, 5)
+    assert.equal(saved.version, 6)
     assert.equal(saved.events.length, 1)
     assert.equal(saved.events[0].title, '站会')
+    assert.equal(saved.events[0].endDate, '2026-12-02')
   })
 })
 
@@ -57,6 +58,24 @@ test('日程：非法输入不落盘，更新只改给的字段', async () => {
     const invalid = board.updateEvent(added.event.id, { end: 500 })
     assert.equal(invalid.ok, false)
     assert.equal(board.findEvent(added.event.id).end, 660)
+  })
+})
+
+test('日程：跨天日程保留 endDate，更新可改成跨天', async () => {
+  await withBoard(async board => {
+    const added = board.addEvent({ ...eventInput('出差'), endDate: '2026-12-04', start: 1080, end: 600 })
+    assert.equal(added.ok, true)
+    assert.equal(added.event.endDate, '2026-12-04')
+    assert.equal(added.event.start, 1080)
+
+    const updated = board.updateEvent(added.event.id, { endDate: '2026-12-05', end: 0 })
+    assert.equal(updated.ok, true)
+    assert.equal(updated.event.endDate, '2026-12-05')
+    assert.equal(updated.event.end, 0)
+
+    const bad = board.updateEvent(added.event.id, { endDate: '2026-12-01' })
+    assert.equal(bad.ok, false)
+    assert.equal(bad.error, '结束日期不能早于开始日期')
   })
 })
 
@@ -110,7 +129,7 @@ test('迁移：v4 文件加载后升到 v5，events 为空数组', async () => {
     assert.equal(board.events.length, 0)
     await board.flushNow()
     const saved = JSON.parse(await readFile(join(dir, 'board.json'), 'utf8'))
-    assert.equal(saved.version, 5)
+    assert.equal(saved.version, 6)
     assert.deepEqual(saved.events, [])
   } finally {
     await rm(dir, { recursive: true, force: true })
@@ -132,9 +151,12 @@ test('迁移：事件的 taskId 指向不存在的任务时自动清空', async 
     await writeFile(join(dir, 'board.json'), JSON.stringify(file), 'utf8')
     const board = await new Board(dir).load()
     assert.equal(board.findEvent('e_1').taskId, null)
+    assert.equal(board.findEvent('e_1').endDate, '2026-12-02')
     await board.flushNow()
     const saved = JSON.parse(await readFile(join(dir, 'board.json'), 'utf8'))
+    assert.equal(saved.version, 6)
     assert.equal(saved.events[0].taskId, null)
+    assert.equal(saved.events[0].endDate, '2026-12-02')
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

@@ -5,6 +5,8 @@ import {
   dateKey,
   dayEvents,
   dayNumber,
+  daySegments,
+  eventOnDay,
   formatClock,
   formatWeekRange,
   hourHeightFor,
@@ -65,6 +67,31 @@ test('某天日程：过滤日期并按开始时间排序', () => {
   ]
   assert.deepEqual(dayEvents(events, '2026-12-02').map(event => event.id), ['a', 'b'])
   assert.deepEqual(dayEvents(null, '2026-12-02'), [])
+})
+
+test('跨天：eventOnDay 覆盖开始、中间、结束日，边界日结束不越界', () => {
+  const event = { date: '2026-12-01', endDate: '2026-12-03', start: 1080, end: 600 }
+  assert.equal(eventOnDay(event, '2026-11-30'), false)
+  assert.equal(eventOnDay(event, '2026-12-01'), true)
+  assert.equal(eventOnDay(event, '2026-12-02'), true)
+  assert.equal(eventOnDay(event, '2026-12-03'), true)
+  assert.equal(eventOnDay(event, '2026-12-04'), false)
+  // 缺省 endDate 仍按同日
+  assert.equal(eventOnDay({ date: '2026-12-02', start: 540, end: 600 }, '2026-12-02'), true)
+})
+
+test('跨天切段：开始日 18:00–24:00、中间全天、结束日 0:00–10:00', () => {
+  const event = { date: '2026-12-01', endDate: '2026-12-03', start: 1080, end: 600, createdAt: 1 }
+  assert.deepEqual(daySegments([event], '2026-12-01').map(s => [s.start, s.end, s.continuedBefore, s.continuedAfter]), [[1080, 1440, false, true]])
+  assert.deepEqual(daySegments([event], '2026-12-02').map(s => [s.start, s.end, s.continuedBefore, s.continuedAfter]), [[0, 1440, true, true]])
+  assert.deepEqual(daySegments([event], '2026-12-03').map(s => [s.start, s.end, s.continuedBefore, s.continuedAfter]), [[0, 600, true, false]])
+  assert.deepEqual(daySegments([event], '2026-12-04'), [])
+})
+
+test('跨天切段：结束日 00:00 时不在结束日产生零长度片段', () => {
+  const event = { date: '2026-12-02', endDate: '2026-12-03', start: 1380, end: 0 }
+  assert.deepEqual(daySegments([event], '2026-12-02').map(s => [s.start, s.end, s.continuedAfter]), [[1380, 1440, true]])
+  assert.deepEqual(daySegments([event], '2026-12-03'), [])
 })
 
 test('重叠分列：不重叠各占一列', () => {

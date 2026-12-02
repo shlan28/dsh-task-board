@@ -102,7 +102,7 @@ test('队列随 board.json 落盘并在重新加载后恢复', async () => {
     await board.flushNow()
 
     const raw = JSON.parse(await readFile(join(dir, 'board.json'), 'utf8'))
-    assert.equal(raw.version, 5)
+    assert.equal(raw.version, 6)
     assert.equal(raw.spaces[0].queue.active, true)
     assert.equal(raw.spaces[0].queue.index, 1)
 
@@ -116,7 +116,7 @@ test('队列随 board.json 落盘并在重新加载后恢复', async () => {
   }
 })
 
-test('旧 v3 board.json 没有 queue 时按空处理并迁移到 v5', async () => {
+test('旧 v3 board.json 没有 queue 时按空处理并迁移到 v6', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-task-board-queue-'))
   try {
     await writeFile(
@@ -134,7 +134,7 @@ test('旧 v3 board.json 没有 queue 时按空处理并迁移到 v5', async () =
     assert.equal(board.find('t_old').title, 'old')
     await board.flushNow()
     const raw = JSON.parse(await readFile(join(dir, 'board.json'), 'utf8'))
-    assert.equal(raw.version, 5)
+    assert.equal(raw.version, 6)
     assert.equal(raw.spaces[0].queue, null)
   } finally {
     await rm(dir, { recursive: true, force: true })

@@ -34,16 +34,47 @@ test('分钟：取整并按上下界裁剪，越界返回 null', () => {
 test('输入：合法日程整理后去掉标题/说明首尾空白', () => {
   const result = readEventInput({ title: '  站会  ', note: '  带材料  ', date: '2026-12-02', start: 570, end: 630 })
   assert.equal(result.ok, true)
-  assert.deepEqual(result.value, { title: '站会', note: '带材料', date: '2026-12-02', start: 570, end: 630 })
+  assert.deepEqual(result.value, { title: '站会', note: '带材料', date: '2026-12-02', endDate: '2026-12-02', start: 570, end: 630 })
 })
 
-test('输入：标题必填、日期合法、结束晚于开始、不跨 24:00', () => {
+test('输入：标题必填、日期合法、结束晚于开始、越界时间拒绝', () => {
   const base = { title: '站会', date: '2026-12-02', start: 570, end: 630 }
   assert.equal(readEventInput({ ...base, title: '  ' }).error, '日程标题不能为空')
   assert.equal(readEventInput({ ...base, date: '2026-02-30' }).error, '日程日期无效，需要 YYYY-MM-DD')
   assert.equal(readEventInput({ ...base, start: 630, end: 570 }).error, '结束时间要晚于开始时间')
   assert.equal(readEventInput({ ...base, start: 0, end: 1441 }).error, '结束时间无效')
   assert.equal(readEventInput({ ...base, start: -30 }).error, '开始时间无效')
+})
+
+test('输入：跨天日程保留 endDate，跨天时允许在结束日 00:00 结束', () => {
+  const cross = readEventInput({
+    title: '出差',
+    note: '',
+    date: '2026-12-02',
+    endDate: '2026-12-04',
+    start: 1080,
+    end: 600,
+  })
+  assert.equal(cross.ok, true)
+  assert.deepEqual(cross.value, { title: '出差', note: '', date: '2026-12-02', endDate: '2026-12-04', start: 1080, end: 600 })
+
+  const midnight = readEventInput({
+    title: '跨夜',
+    note: '',
+    date: '2026-12-02',
+    endDate: '2026-12-03',
+    start: 1380,
+    end: 0,
+  })
+  assert.equal(midnight.ok, true)
+  assert.equal(midnight.value.end, 0)
+})
+
+test('输入：结束日期不能早于开始日期，同日 00:00 结束仍拒绝', () => {
+  const base = { title: '站会', note: '', date: '2026-12-02', start: 570, end: 630 }
+  assert.equal(readEventInput({ ...base, endDate: '2026-12-01' }).error, '结束日期不能早于开始日期')
+  assert.equal(readEventInput({ ...base, endDate: '2026-02-30' }).error, '结束日期无效，需要 YYYY-MM-DD')
+  assert.equal(readEventInput({ ...base, end: 0 }).error, '结束时间要晚于开始时间')
 })
 
 test('输入：说明超长报错，标题静默截到 200 字', () => {
@@ -60,6 +91,7 @@ test('加载：合法日程补 id 与时间戳，保留 taskId', () => {
     title: '周会',
     note: '材料',
     date: '2026-12-02',
+    endDate: '2026-12-03',
     start: 540,
     end: 600,
     taskId: 't_1',
@@ -71,6 +103,7 @@ test('加载：合法日程补 id 与时间戳，保留 taskId', () => {
     title: '周会',
     note: '材料',
     date: '2026-12-02',
+    endDate: '2026-12-03',
     start: 540,
     end: 600,
     taskId: 't_1',

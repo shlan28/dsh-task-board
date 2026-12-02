@@ -125,6 +125,30 @@ try {
   assert(!afterRemoveEvent.events.some(event => event.id === created.event.id), '删日程后 state 里不再出现')
   assert(afterRemoveEvent.events.some(event => event.id === withTask.event.id), '删日程不影响另一条日程')
 
+  // 跨天日程
+  const cross = await call('POST', '/task-board/op', {
+    op: 'addEvent',
+    title: '跨天出差',
+    note: '',
+    date: '2026-12-02',
+    endDate: '2026-12-04',
+    start: 1080,
+    end: 600,
+  })
+  assert(cross.ok === true && cross.event.endDate === '2026-12-04', '跨天日程保存 endDate')
+  const badCross = await call('POST', '/task-board/op', {
+    op: 'addEvent',
+    title: '倒序跨天',
+    note: '',
+    date: '2026-12-02',
+    endDate: '2026-12-01',
+    start: 600,
+    end: 700,
+  })
+  assert(badCross.ok === false, '结束日期早于开始日期被拒绝')
+  const afterCross = await state()
+  assert(afterCross.events.find(event => event.id === cross.event.id)?.endDate === '2026-12-04', 'state 保留跨天日程的 endDate')
+
   // 从日程建任务时指定空间
   const addedSpace = await call('POST', '/task-board/op', { op: 'addSpace', name: '日历测试空间' })
   assert(addedSpace.ok === true, '新建目标空间成功')
