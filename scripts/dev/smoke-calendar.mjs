@@ -125,6 +125,32 @@ try {
   assert(!afterRemoveEvent.events.some(event => event.id === created.event.id), '删日程后 state 里不再出现')
   assert(afterRemoveEvent.events.some(event => event.id === withTask.event.id), '删日程不影响另一条日程')
 
+  // 从日程建任务时指定空间
+  const addedSpace = await call('POST', '/task-board/op', { op: 'addSpace', name: '日历测试空间' })
+  assert(addedSpace.ok === true, '新建目标空间成功')
+  const targetSpaceId = addedSpace.space.id
+  const spaced = await call('POST', '/task-board/op', {
+    op: 'addEvent',
+    title: '跨空间任务',
+    note: '',
+    date: '2026-12-05',
+    start: 600,
+    end: 660,
+    createTask: true,
+    spaceId: targetSpaceId,
+  })
+  assert(spaced.ok === true && spaced.task?.spaceId === targetSpaceId, '建日程时同时建的任务落在指定空间')
+  const standalone = await call('POST', '/task-board/op', {
+    op: 'addEvent',
+    title: '补建任务',
+    note: '',
+    date: '2026-12-05',
+    start: 720,
+    end: 780,
+  })
+  assert(standalone.ok === true, '再建一条未关联日程')
+  const viaOp = await call('POST', '/task-board/op', { op: 'eventToTask', id: standalone.event.id, spaceId: targetSpaceId })
+  assert(viaOp.ok === true && viaOp.task?.spaceId === targetSpaceId, 'eventToTask 接受指定空间')
   console.log('calendar smoke OK')
 } finally {
   for (const dispose of disposers) {
