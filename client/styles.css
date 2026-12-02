@@ -994,6 +994,9 @@ body[data-ds-dark-theme] .tb-cal {
   --tb-cal-shadow: rgba(0, 0, 0, .6);
 }
 .tb-cal-head {
+  position: sticky;
+  top: 0;
+  z-index: 4;
   flex: none;
   display: grid;
   grid-template-columns: 56px repeat(7, minmax(0, 1fr));

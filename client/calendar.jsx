@@ -26,6 +26,8 @@ import { Modal } from './ui.jsx'
 import { IconExternal, IconPlus, IconTrash } from './icons.jsx'
 
 const HOUR_START = 8
+/** 表头高度兜底值；正常情况下用实际 offsetHeight 计算可见网格高度。 */
+const HEAD_HEIGHT = 68
 
 function EventBlock({ t, event, hourHeight, column, columns, linked }) {
   const height = ((event.end - event.start) / 60) * hourHeight
@@ -107,7 +109,9 @@ export function CalendarPanel({ t, week }) {
     const element = bodyRef.current
     if (!element) return undefined
     const measure = () => {
-      const next = hourHeightFor(element.clientHeight)
+      const head = element.querySelector('.tb-cal-head')
+      const headHeight = head?.offsetHeight || HEAD_HEIGHT
+      const next = hourHeightFor(element.clientHeight - headHeight)
       measuredRef.current = true
       setHourHeight(current => (Math.abs(current - next) < 0.5 ? current : next))
     }
@@ -150,6 +154,13 @@ export function CalendarPanel({ t, week }) {
       { className: 'tb-cal' },
       React.createElement(
         'div',
+        {
+          className: 'tb-cal-body',
+          ref: bodyRef,
+          onScroll,
+        },
+      React.createElement(
+        'div',
         { className: 'tb-cal-head' },
         React.createElement('div', { 'aria-hidden': 'true' }),
         days.map(day =>
@@ -168,13 +179,6 @@ export function CalendarPanel({ t, week }) {
           ),
         ),
       ),
-      React.createElement(
-        'div',
-        {
-          className: 'tb-cal-body',
-          ref: bodyRef,
-          onScroll,
-        },
         React.createElement(
           'div',
           {
