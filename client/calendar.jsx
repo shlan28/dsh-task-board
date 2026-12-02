@@ -28,26 +28,16 @@ import { IconExternal, IconPlus, IconTrash } from './icons.jsx'
 const HOUR_START = 8
 
 function EventBlock({ t, event, hourHeight, column, columns, linked }) {
-  const state = useBoardState()
-  const [busy, setBusy] = React.useState(false)
   const height = ((event.end - event.start) / 60) * hourHeight
   const top = (event.start / 60) * hourHeight
   const compact = height < 44 || columns > 1
 
-  const onAction = async clickEvent => {
+  const onAction = clickEvent => {
     clickEvent.stopPropagation()
-    if (busy) return
-    if (linked) {
-      openDetail(event.taskId)
-      return
-    }
-    setBusy(true)
-    const result = await actions.eventToTask(event.id)
-    setBusy(false)
-    if (result) notify(t('Task created from event'))
+    if (linked) openDetail(event.taskId)
+    // 新建任务要选空间，统一进编辑弹窗里选，不在卡片上直接建。
+    else openEventDialog(event.id)
   }
-
-  const linkedTitle = linked ? state.tasks.find(task => task.id === event.taskId)?.title || '' : ''
 
   return React.createElement(
     'div',
@@ -61,7 +51,7 @@ function EventBlock({ t, event, hourHeight, column, columns, linked }) {
       },
       role: 'button',
       tabIndex: 0,
-      title: linkedTitle ? `${event.title} · ${t('Linked task')}：${linkedTitle}` : `${event.title} · ${formatClock(event.start)}–${formatClock(event.end)}`,
+      title: `${event.title} · ${formatClock(event.start)}–${formatClock(event.end)}`,
       onClick: clickEvent => {
         clickEvent.stopPropagation()
         openEventDialog(event.id)
@@ -90,11 +80,9 @@ function EventBlock({ t, event, hourHeight, column, columns, linked }) {
         className: `tb-cal-event-act ${linked ? 'is-task' : ''}`,
         title: linked ? t('Open task') : t('Create task'),
         'aria-label': linked ? t('Open task') : t('Create task'),
-        disabled: busy,
         onClick: onAction,
       },
-      React.createElement(linked ? IconExternal : IconPlus, { size: 11 }),
-      React.createElement('span', { className: 'tb-cal-event-act-label' }, linked ? t('Open task') : t('Task')),
+      React.createElement(linked ? IconExternal : IconPlus, { size: 10 }),
     ),
   )
 }
@@ -263,7 +251,7 @@ function initialEventDraft(editing, prefill = {}) {
   }
 }
 
-export function EventDialog({ t, activeSpaceId, activeSpaceName }) {
+export function EventDialog({ t, spaceOptions = [], activeSpaceId }) {
   const state = useBoardState()
   const dialog = state.dialog
   const editing = dialog?.eventId ? state.events.find(event => event.id === dialog.eventId) : null
@@ -275,6 +263,7 @@ export function EventDialog({ t, activeSpaceId, activeSpaceName }) {
   const [start, setStart] = React.useState(draft.start)
   const [end, setEnd] = React.useState(draft.end)
   const [createTask, setCreateTask] = React.useState(false)
+  const [spaceId, setSpaceId] = React.useState(activeSpaceId || spaceOptions[0]?.id || '')
   const [error, setError] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const [confirming, setConfirming] = React.useState(false)
@@ -288,7 +277,18 @@ export function EventDialog({ t, activeSpaceId, activeSpaceName }) {
   }
 
   const linkedTask = editing?.taskId ? state.tasks.find(task => task.id === editing.taskId) : null
-  const span = activeSpaceName || t('Default directory')
+  const selectedSpace = spaceOptions.find(entry => entry.id === spaceId) || spaceOptions[0] || null
+  const spaceLabel = selectedSpace?.label || t('Default space')
+  const spaceField = React.createElement(
+    'label',
+    { className: 'tb-field tb-event-space' },
+    React.createElement('span', null, t('Space')),
+    React.createElement(
+      'select',
+      { value: spaceId, disabled: busy, onChange: changeEvent => setSpaceId(changeEvent.target.value) },
+      spaceOptions.map(entry => React.createElement('option', { key: entry.id, value: entry.id }, entry.label)),
+    ),
+  )
 
   const submit = async formEvent => {
     formEvent.preventDefault()
@@ -307,14 +307,16 @@ export function EventDialog({ t, activeSpaceId, activeSpaceName }) {
       setError(t('End time must be after start time.'))
       return
     }
+    if (createTask && !editing && !spaceId) {
+      setError(t('Choose a space for the task.'))
+      return
+    }
     setError('')
     setBusy(true)
     const payload = { title, note, date, start: startMinute, end: endMinute }
     const result = editing
       ? await actions.updateEvent(editing.id, payload)
-      : await actions.addEvent(
-          createTask ? { ...payload, createTask: true, spaceId: activeSpaceId || undefined } : payload,
-        )
+      : await actions.addEvent(createTask ? { ...payload, createTask: true, spaceId } : payload)
     setBusy(false)
     if (!result) return
     closeDialog()
@@ -334,8 +336,13 @@ export function EventDialog({ t, activeSpaceId, activeSpaceName }) {
 
   const linkTask = async () => {
     if (busy) return
+    if (!spaceId) {
+      setError(t('Choose a space for the task.'))
+      return
+    }
+    setError('')
     setBusy(true)
-    const result = await actions.eventToTask(editing.id)
+    const result = await actions.eventToTask(editing.id, spaceId)
     setBusy(false)
     if (result) notify(t('Task created from event'))
   }
@@ -450,33 +457,34 @@ export function EventDialog({ t, activeSpaceId, activeSpaceName }) {
         }),
       ),
       editing
-        ? React.createElement(
-            'div',
-            { className: 'tb-event-link' },
-            React.createElement('span', { className: 'tb-event-link-label' }, t('Linked task')),
-            linkedTask
-              ? React.createElement(
-                  React.Fragment,
-                  null,
-                  React.createElement('b', { className: 'tb-event-link-title' }, linkedTask.title),
-                  React.createElement(
-                    'button',
-                    { type: 'button', className: 'tb-btn', onClick: openTask },
-                    t('Open task'),
-                  ),
-                )
-              : React.createElement(
-                  React.Fragment,
-                  null,
-                  React.createElement('span', { className: 'tb-hint' }, t('Create task')),
-                  React.createElement(
-                    'button',
-                    { type: 'button', className: 'tb-btn', disabled: busy, onClick: linkTask },
-                    React.createElement(IconPlus, { size: 13 }),
-                    t('Create task'),
-                  ),
+        ? linkedTask
+          ? React.createElement(
+              'div',
+              { className: 'tb-event-link' },
+              React.createElement('span', { className: 'tb-event-link-label' }, t('Linked task')),
+              React.createElement('b', { className: 'tb-event-link-title' }, linkedTask.title),
+              React.createElement(
+                'button',
+                { type: 'button', className: 'tb-btn', onClick: openTask },
+                t('Open task'),
+              ),
+            )
+          : React.createElement(
+              React.Fragment,
+              null,
+              React.createElement(
+                'div',
+                { className: 'tb-event-task' },
+                spaceField,
+                React.createElement(
+                  'button',
+                  { type: 'button', className: 'tb-btn', disabled: busy, onClick: linkTask },
+                  React.createElement(IconPlus, { size: 13 }),
+                  t('Create task'),
                 ),
-          )
+              ),
+              React.createElement('p', { className: 'tb-hint' }, t('The task is added to the todo column of {space}.', { space: spaceLabel })),
+            )
         : React.createElement(
             React.Fragment,
             null,
@@ -491,7 +499,12 @@ export function EventDialog({ t, activeSpaceId, activeSpaceName }) {
               React.createElement('span', null, t('Create a task as well')),
             ),
             createTask
-              ? React.createElement('p', { className: 'tb-hint' }, t('The task is added to the todo column of {space}.', { space: span }))
+              ? React.createElement(
+                  'div',
+                  { className: 'tb-event-task' },
+                  spaceField,
+                  React.createElement('p', { className: 'tb-hint' }, t('The task is added to the todo column of {space}.', { space: spaceLabel })),
+                )
               : null,
           ),
       error ? React.createElement('p', { className: 'tb-error' }, error) : null,

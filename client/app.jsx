@@ -1910,6 +1910,7 @@ export function BoardPanel() {
   const activeSpace = spaces.find(space => space.id === activeSpaceId) || spaces[0]
   const spaceTasks = state.tasks.filter(task => (task.spaceId || DEFAULT_SPACE_ID) === activeSpaceId)
   const weekEvents = (state.events || []).filter(event => week.includes(event.date))
+  const eventSpaces = spaces.map(space => ({ id: space.id, label: spaceName(space, t) }))
   const spaceCounts = {}
   for (const task of state.tasks) {
     const id = task.spaceId || DEFAULT_SPACE_ID
@@ -2023,7 +2024,7 @@ export function BoardPanel() {
           key: state.dialog.eventId || `new-${state.dialog.prefill?.date || ''}-${state.dialog.prefill?.start ?? ''}`,
           t,
           activeSpaceId,
-          activeSpaceName: spaceName(activeSpace, t),
+          spaceOptions: eventSpaces,
         })
       : null,
     removeSpaceTarget ? React.createElement(RemoveSpaceDialog, { t, space: removeSpaceTarget, count: removeSpaceCount }) : null,

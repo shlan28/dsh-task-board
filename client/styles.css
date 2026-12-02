@@ -1105,7 +1105,7 @@ body[data-ds-dark-theme] .tb-cal {
 .tb-cal-event:focus-visible { outline: 2px solid var(--tb-cal-event-blue-bar); outline-offset: 2px; }
 .tb-cal-event-main { min-width: 0; }
 .tb-cal-event-title {
-  padding-right: 24px;
+  padding-right: 22px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1114,7 +1114,7 @@ body[data-ds-dark-theme] .tb-cal {
   font-weight: 600;
 }
 .tb-cal-event-time {
-  padding-right: 20px;
+  padding-right: 22px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1139,27 +1139,23 @@ body[data-ds-dark-theme] .tb-cal {
   position: absolute;
   right: 4px;
   bottom: 4px;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  max-width: calc(100% - 8px);
-  height: 16px;
-  padding: 0 5px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
   border-radius: 6px;
   background: var(--tb-cal-action-bg);
   color: var(--tb-cal-action-ink);
-  font-size: 9px;
-  line-height: 16px;
-  white-space: nowrap;
-  box-shadow: 0 1px 2px rgba(30, 40, 90, .06);
+  line-height: 0;
+  box-shadow: 0 1px 2px rgba(30, 40, 90, .08);
 }
-.tb-cal-event-act:hover { filter: brightness(1.03); }
+.tb-cal-event-act:hover { filter: brightness(1.04); }
 .tb-cal-event-act.is-task { color: var(--tb-cal-action-ink-task); }
 .tb-cal-event.is-compact { padding: 3px 6px 3px 8px; }
-.tb-cal-event.is-compact .tb-cal-event-title { padding-right: 16px; font-size: 10px; line-height: 12px; }
+.tb-cal-event.is-compact .tb-cal-event-title { padding-right: 20px; font-size: 10px; line-height: 12px; }
 .tb-cal-event.is-compact .tb-cal-event-time { display: none; }
-.tb-cal-event.is-compact .tb-cal-event-act { padding: 0 4px; }
-.tb-cal-event.is-compact .tb-cal-event-act-label { display: none; }
+.tb-cal-event.is-compact .tb-cal-event-act { right: 3px; bottom: 3px; width: 16px; height: 16px; }
 
 /* 日程弹窗 */
 .tb-check { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--tb-ink); }
@@ -1178,6 +1174,8 @@ body[data-ds-dark-theme] .tb-cal {
 .tb-event-link-label { flex: none; color: var(--tb-ink2); }
 .tb-event-link-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .tb-event-link .tb-btn { flex: none; height: 28px; padding: 0 9px; font-size: 11.5px; }
+.tb-event-task { display: flex; flex-direction: column; gap: 8px; }
+.tb-event-task .tb-field { max-width: 300px; }
 
 /* 窄屏：日历内部横向滚动，时间槽仍在最左 */
 .tb-root.is-narrow .tb-cal-wrap { padding: 0 14px 16px; }
