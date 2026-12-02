@@ -728,6 +728,8 @@ function QueueButton({ t, space, tasks }) {
   const done = active ? Math.min(queue.index || 0, total) : 0
   const todo = (tasks || []).filter(task => task.column === 'todo' && !task.automation && !isRunning(task))
   const pending = (tasks || []).filter(task => task.column === 'todo' && !isRunning(task))
+  // 一键执行很容易误点，先弹二次确认；队列已在跑时按钮变停止，不需要确认。
+  const [confirming, setConfirming] = React.useState(false)
   const wasActive = React.useRef(active)
   React.useEffect(() => {
     if (wasActive.current && !active) {
@@ -738,37 +740,82 @@ function QueueButton({ t, space, tasks }) {
     wasActive.current = active
   }, [active, queue?.stopped, queue?.error])
 
+  React.useEffect(() => {
+    // 队列可能从别处启动，确认弹窗别停留在过时状态上。
+    if (active) setConfirming(false)
+  }, [active])
+
   const start = async () => {
+    setConfirming(false)
     const result = await actions.startQueue(space?.id)
     if (result?.ok) notify(t('Queue started: {n} cards', { n: result.count }))
   }
   const stop = async () => {
     await actions.stopQueue(space?.id)
   }
+  const requestStart = () => {
+    if (todo.length) setConfirming(true)
+  }
 
   return React.createElement(
-    'button',
-    {
-      type: 'button',
-      className: `tb-queue ${active ? 'is-active' : ''}`,
-      disabled: !active && !todo.length,
-      title: active
-        ? t('Stop the queue')
+    React.Fragment,
+    null,
+    React.createElement(
+      'button',
+      {
+        type: 'button',
+        className: `tb-queue ${active ? 'is-active' : ''}`,
+        disabled: !active && !todo.length,
+        title: active
+          ? t('Stop the queue')
+          : todo.length
+            ? t('Run {n} todo cards from top to bottom; finished cards go to Done.', { n: todo.length })
+            : pending.length
+              ? t('Scheduled cards are not part of the queue.')
+              : t('Add todo cards to run them in order.'),
+        'aria-label': active ? t('Stop the queue') : t('Run todo in order'),
+        onClick: active ? stop : requestStart,
+      },
+      active ? React.createElement('span', { className: 'tb-pulse' }) : React.createElement(IconPlay, { size: 13 }),
+      React.createElement('span', null, active ? t('Queue {done}/{total}', { done, total }) : t('Run todo in order')),
+      active
+        ? React.createElement(IconStop, { size: 13 })
         : todo.length
-          ? t('Run {n} todo cards from top to bottom; finished cards go to Done.', { n: todo.length })
-          : pending.length
-            ? t('Scheduled cards are not part of the queue.')
-            : t('Add todo cards to run them in order.'),
-      'aria-label': active ? t('Stop the queue') : t('Run todo in order'),
-      onClick: active ? stop : start,
-    },
-    active ? React.createElement('span', { className: 'tb-pulse' }) : React.createElement(IconPlay, { size: 13 }),
-    React.createElement('span', null, active ? t('Queue {done}/{total}', { done, total }) : t('Run todo in order')),
-    active
-      ? React.createElement(IconStop, { size: 13 })
-      : todo.length
-        ? React.createElement('span', { className: 'tb-queue-count' }, todo.length)
-        : null,
+          ? React.createElement('span', { className: 'tb-queue-count' }, todo.length)
+          : null,
+    ),
+    confirming
+      ? React.createElement(
+          Modal,
+          {
+            title: t('Run todo in order?'),
+            onClose: () => setConfirming(false),
+            width: 440,
+            footer: React.createElement(
+              React.Fragment,
+              null,
+              React.createElement('button', { type: 'button', className: 'tb-btn', onClick: () => setConfirming(false) }, t('Cancel')),
+              React.createElement('span', { className: 'tb-spacer' }),
+              React.createElement(
+                'button',
+                { type: 'button', className: 'tb-btn is-primary', onClick: start },
+                React.createElement(IconPlay, { size: 13 }),
+                t('Start'),
+              ),
+            ),
+          },
+          React.createElement(
+            'div',
+            { className: 'tb-confirm' },
+            React.createElement(
+              'p',
+              null,
+              t('This runs the {n} todo cards in this space from top to bottom.', { n: todo.length }),
+            ),
+            React.createElement('p', { className: 'tb-muted' }, t('Finished cards move to Done; failed cards stay in review.')),
+          ),
+        )
+      : null,
   )
 }
 
@@ -791,15 +838,19 @@ function Header({ t, tasks, query, filter, spaces, activeSpaceId, spaceCounts, a
     { className: 'tb-head' },
     React.createElement(
       'div',
-      { className: 'tb-head-title' },
-      React.createElement('span', { className: 'tb-kicker' }, month),
+      { className: 'tb-head-main' },
       React.createElement(
         'div',
-        null,
-        React.createElement('h1', null, t('Task board')),
+        { className: 'tb-head-id' },
+        React.createElement(
+          'div',
+          { className: 'tb-head-title' },
+          React.createElement('h1', null, t('Task board')),
+          month ? React.createElement('span', { className: 'tb-kicker' }, month) : null,
+        ),
         React.createElement(
           'p',
-          null,
+          { className: 'tb-head-date' },
           t('Today is {date}', { date: day }),
           React.createElement('span', { className: 'tb-sep' }, '·'),
           t('{n} running', { n: running }),
@@ -807,56 +858,68 @@ function Header({ t, tasks, query, filter, spaces, activeSpaceId, spaceCounts, a
           t('{n} to review', { n: review }),
         ),
       ),
+      React.createElement(
+        'div',
+        { className: 'tb-head-top-actions' },
+        React.createElement(SpaceMenu, { t, spaces, activeSpaceId, counts: spaceCounts }),
+        React.createElement(QueueButton, { key: activeSpace?.id, t, space: activeSpace, tasks }),
+      ),
     ),
     React.createElement(
       'div',
-      { className: 'tb-head-tools' },
+      { className: 'tb-head-bottom' },
       React.createElement(
-        'label',
-        { className: 'tb-search' },
-        React.createElement(IconSearch, { size: 15 }),
-        React.createElement('input', {
-          type: 'search',
-          value: query,
-          placeholder: t('Search cards'),
-          'aria-label': t('Search cards'),
-          onChange: event => setQuery(event.target.value),
-        }),
-        query
-          ? React.createElement('button', {
-              type: 'button',
-              className: 'tb-search-clear',
-              'aria-label': t('Close'),
-              onClick: () => setQuery(''),
-            }, React.createElement(IconX, { size: 13 }))
-          : null,
+        'div',
+        { className: 'tb-head-overview' },
+        React.createElement(
+          'div',
+          { className: 'tb-filters', role: 'group', 'aria-label': t('Task board overview') },
+          FILTERS.map(entry =>
+            React.createElement(
+              'button',
+              {
+                key: entry.id,
+                type: 'button',
+                className: filter === entry.id ? 'is-on' : '',
+                'aria-pressed': filter === entry.id,
+                onClick: () => setFilter(entry.id),
+              },
+              t(entry.key),
+            ),
+          ),
+        ),
+        React.createElement(
+          'label',
+          { className: 'tb-search' },
+          React.createElement(IconSearch, { size: 15 }),
+          React.createElement('input', {
+            type: 'search',
+            value: query,
+            placeholder: t('Search cards'),
+            'aria-label': t('Search cards'),
+            onChange: event => setQuery(event.target.value),
+          }),
+          query
+            ? React.createElement('button', {
+                type: 'button',
+                className: 'tb-search-clear',
+                'aria-label': t('Close'),
+                onClick: () => setQuery(''),
+              }, React.createElement(IconX, { size: 13 }))
+            : null,
+        ),
       ),
       React.createElement(
         'div',
-        { className: 'tb-filters', role: 'group', 'aria-label': t('Task board overview') },
-        FILTERS.map(entry =>
-          React.createElement(
-            'button',
-            {
-              key: entry.id,
-              type: 'button',
-              className: filter === entry.id ? 'is-on' : '',
-              'aria-pressed': filter === entry.id,
-              onClick: () => setFilter(entry.id),
-            },
-            t(entry.key),
-          ),
+        { className: 'tb-head-bottom-actions' },
+        React.createElement(
+          'button',
+          { type: 'button', className: 'tb-primary', onClick: () => openAddDialog('todo') },
+          React.createElement(IconPlus, { size: 15 }),
+          t('New task'),
         ),
+        React.createElement(AgentButton, { t }),
       ),
-      React.createElement(SpaceMenu, { t, spaces, activeSpaceId, counts: spaceCounts }),
-      React.createElement(QueueButton, { key: activeSpace?.id, t, space: activeSpace, tasks }),
-      React.createElement(
-        'button',
-        { type: 'button', className: 'tb-primary', onClick: () => openAddDialog('todo') },
-        React.createElement(IconPlus, { size: 15 }),
-        t('New task'),
-      ),
-      React.createElement(AgentButton, { t }),
     ),
   )
 }
