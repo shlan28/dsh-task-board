@@ -1,0 +1,71 @@
+// 日历日程：本地墙钟「日期 + 当天分钟数」，纯函数，可被 Node 直接单测。
+// 日程同一天内结束（end ≤ 1440），跨天留到以后；taskId 只由关联操作写入。
+export const EVENT_TITLE_MAX = 200
+export const EVENT_NOTE_MAX = 20000
+const DATE_MIN_YEAR = 2000
+const DATE_MAX_YEAR = 2100
+
+const text = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '')
+
+/** `YYYY-MM-DD`，必须是真实存在的日期；非法返回空串。 */
+export function normalizeDate(value) {
+  if (typeof value !== 'string') return ''
+  const trimmed = value.trim()
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed)
+  if (!match) return ''
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  if (year < DATE_MIN_YEAR || year > DATE_MAX_YEAR) return ''
+  const date = new Date(year, month - 1, day)
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return ''
+  return trimmed
+}
+
+/** 当天分钟数；非法或越界返回 null。 */
+export function normalizeMinute(value, min = 0, max = 1440) {
+  const number = Number(value)
+  if (!Number.isFinite(number)) return null
+  const minute = Math.round(number)
+  if (minute < min || minute > max) return null
+  return minute
+}
+
+/** 日程说明超上限时返回可读报错，否则 null。 */
+export function eventNoteOverflow(value) {
+  if (typeof value !== 'string') return null
+  const length = value.trim().length
+  return length > EVENT_NOTE_MAX ? `日程说明最多 ${EVENT_NOTE_MAX} 字，当前 ${length} 字，请精简后再写入` : null
+}
+
+/** 校验并整理新建/更新日程的输入；返回 `{ ok, value }` 或 `{ ok:false, error }`。 */
+export function readEventInput(input) {
+  const title = text(input?.title, EVENT_TITLE_MAX)
+  if (!title) return { ok: false, error: '日程标题不能为空' }
+  const date = normalizeDate(input?.date)
+  if (!date) return { ok: false, error: '日程日期无效，需要 YYYY-MM-DD' }
+  const start = normalizeMinute(input?.start, 0, 1439)
+  if (start === null) return { ok: false, error: '开始时间无效' }
+  const end = normalizeMinute(input?.end, 1, 1440)
+  if (end === null) return { ok: false, error: '结束时间无效' }
+  if (start >= end) return { ok: false, error: '结束时间要晚于开始时间' }
+  const overflow = eventNoteOverflow(input?.note)
+  if (overflow) return { ok: false, error: overflow }
+  return { ok: true, value: { title, note: text(input?.note, EVENT_NOTE_MAX), date, start, end } }
+}
+
+/**
+ * 加载旧数据时使用：非法条目返回 null，由 Board 丢弃；
+ * 合法的补上 id/时间戳，taskId 交给 Board 校验是否存在。
+ */
+export function normalizeEvent(raw) {
+  const read = readEventInput(raw)
+  if (!read.ok) return null
+  return {
+    id: text(raw?.id, 80),
+    ...read.value,
+    taskId: text(raw?.taskId, 80) || null,
+    createdAt: Number(raw?.createdAt) || Date.now(),
+    updatedAt: Number(raw?.updatedAt) || Date.now(),
+  }
+}

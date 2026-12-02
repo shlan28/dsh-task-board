@@ -1,0 +1,498 @@
+// 日历面板：周视图、日程块、新建/编辑弹窗。
+import React from 'react'
+import {
+  actions,
+  closeDialog,
+  notify,
+  openDetail,
+  openEventDialog,
+  openNewEventDialog,
+  useBoardState,
+} from './store.js'
+import { localeId } from './i18n.js'
+import {
+  dayEvents,
+  dayNumber,
+  formatClock,
+  hourHeightFor,
+  layoutDay,
+  parseClock,
+  snapMinutes,
+  todayKey,
+  weekDays,
+  weekdayLabel,
+} from './week.js'
+import { Modal } from './ui.jsx'
+import { IconExternal, IconPlus, IconTrash } from './icons.jsx'
+
+const HOUR_START = 8
+
+function EventBlock({ t, event, hourHeight, column, columns, linked }) {
+  const state = useBoardState()
+  const [busy, setBusy] = React.useState(false)
+  const height = ((event.end - event.start) / 60) * hourHeight
+  const top = (event.start / 60) * hourHeight
+  const compact = height < 44 || columns > 1
+
+  const onAction = async clickEvent => {
+    clickEvent.stopPropagation()
+    if (busy) return
+    if (linked) {
+      openDetail(event.taskId)
+      return
+    }
+    setBusy(true)
+    const result = await actions.eventToTask(event.id)
+    setBusy(false)
+    if (result) notify(t('Task created from event'))
+  }
+
+  const linkedTitle = linked ? state.tasks.find(task => task.id === event.taskId)?.title || '' : ''
+
+  return React.createElement(
+    'div',
+    {
+      className: `tb-cal-event ${linked ? 'is-task' : ''} ${compact ? 'is-compact' : ''}`,
+      style: {
+        top: `${top}px`,
+        height: `${height}px`,
+        left: `calc(${(column / columns) * 100}% + 3px)`,
+        width: `calc(${100 / columns}% - 6px)`,
+      },
+      role: 'button',
+      tabIndex: 0,
+      title: linkedTitle ? `${event.title} · ${t('Linked task')}：${linkedTitle}` : `${event.title} · ${formatClock(event.start)}–${formatClock(event.end)}`,
+      onClick: clickEvent => {
+        clickEvent.stopPropagation()
+        openEventDialog(event.id)
+      },
+      onKeyDown: keyEvent => {
+        if (keyEvent.target !== keyEvent.currentTarget) return
+        if (keyEvent.key !== 'Enter' && keyEvent.key !== ' ') return
+        keyEvent.preventDefault()
+        keyEvent.stopPropagation()
+        openEventDialog(event.id)
+      },
+    },
+    React.createElement(
+      'div',
+      { className: 'tb-cal-event-main' },
+      React.createElement('div', { className: 'tb-cal-event-title' }, event.title),
+      React.createElement('div', { className: 'tb-cal-event-time' }, `${formatClock(event.start)} – ${formatClock(event.end)}`),
+    ),
+    React.createElement(
+      'button',
+      {
+        type: 'button',
+        className: `tb-cal-event-act ${linked ? 'is-task' : ''}`,
+        title: linked ? t('Open task') : t('Create task'),
+        'aria-label': linked ? t('Open task') : t('Create task'),
+        disabled: busy,
+        onClick: onAction,
+      },
+      React.createElement(linked ? IconExternal : IconPlus, { size: 11 }),
+      React.createElement('span', { className: 'tb-cal-event-act-label' }, linked ? t('Open task') : t('Task')),
+    ),
+  )
+}
+
+function nowMinutes(now) {
+  return now.getHours() * 60 + now.getMinutes()
+}
+
+export function CalendarPanel({ t, week }) {
+  const state = useBoardState()
+  const bodyRef = React.useRef(null)
+  const [hourHeight, setHourHeight] = React.useState(48)
+  const [now, setNow] = React.useState(() => new Date())
+  const topMinuteRef = React.useRef(HOUR_START * 60)
+  const initializedRef = React.useRef(false)
+  const measuredRef = React.useRef(false)
+  const days = React.useMemo(() => (Array.isArray(week) && week.length === 7 ? week : weekDays(week)), [week])
+  const today = todayKey(now)
+  const events = Array.isArray(state.events) ? state.events : []
+
+  React.useLayoutEffect(() => {
+    const element = bodyRef.current
+    if (!element) return undefined
+    const measure = () => {
+      const next = hourHeightFor(element.clientHeight)
+      measuredRef.current = true
+      setHourHeight(current => (Math.abs(current - next) < 0.5 ? current : next))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  React.useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000)
+    return () => clearInterval(timer)
+  }, [])
+
+  // 初始滚到 8:00；窗口高度变化后按顶部时间锚回去，翻周不重置。
+  React.useLayoutEffect(() => {
+    const element = bodyRef.current
+    if (!element || !measuredRef.current) return
+    const targetMinute = initializedRef.current ? topMinuteRef.current : HOUR_START * 60
+    element.scrollTop = (targetMinute / 60) * hourHeight
+    topMinuteRef.current = targetMinute
+    initializedRef.current = true
+  }, [hourHeight])
+
+  const onScroll = React.useCallback(() => {
+    const element = bodyRef.current
+    if (!element) return
+    topMinuteRef.current = Math.max(0, Math.min(1440, (element.scrollTop / hourHeight) * 60))
+  }, [hourHeight])
+
+  const layoutFor = day => layoutDay(dayEvents(events, day))
+  const taskById = React.useMemo(() => new Map(state.tasks.map(task => [task.id, task])), [state.tasks])
+  const currentMinutes = nowMinutes(now)
+
+  return React.createElement(
+    'div',
+    { className: 'tb-cal-wrap' },
+    React.createElement(
+      'div',
+      { className: 'tb-cal' },
+      React.createElement(
+        'div',
+        { className: 'tb-cal-head' },
+        React.createElement('div', { 'aria-hidden': 'true' }),
+        days.map(day =>
+          React.createElement(
+            'div',
+            {
+              key: day,
+              className: `tb-cal-dayhead ${day === today ? 'is-today' : ''}`,
+            },
+            React.createElement(
+              'span',
+              { className: 'tb-cal-wd' },
+              day === today ? `${weekdayLabel(day, localeId())} · ${t('Today')}` : weekdayLabel(day, localeId()),
+            ),
+            React.createElement('span', { className: 'tb-cal-dn' }, dayNumber(day)),
+          ),
+        ),
+      ),
+      React.createElement(
+        'div',
+        {
+          className: 'tb-cal-body',
+          ref: bodyRef,
+          onScroll,
+        },
+        React.createElement(
+          'div',
+          {
+            className: 'tb-cal-grid',
+            style: {
+              height: `${24 * hourHeight}px`,
+              '--tb-cal-hour': `${hourHeight}px`,
+              '--tb-cal-half': `${hourHeight / 2}px`,
+            },
+          },
+          React.createElement(
+            'div',
+            { className: 'tb-cal-gutter', 'aria-hidden': 'true' },
+            Array.from({ length: 25 }, (_, hour) =>
+              React.createElement(
+                'span',
+                {
+                  key: hour,
+                  className: `tb-cal-hour ${hour === 0 ? 'is-first' : ''} ${hour === 24 ? 'is-last' : ''}`,
+                  style: { top: `${hour * hourHeight}px` },
+                },
+                formatClock(hour * 60),
+              ),
+            ),
+          ),
+          days.map(day =>
+            React.createElement(
+              'div',
+              {
+                key: day,
+                className: `tb-cal-lane ${day === today ? 'is-today' : ''}`,
+                onClick: clickEvent => {
+                  if (clickEvent.target !== clickEvent.currentTarget) return
+                  const rect = clickEvent.currentTarget.getBoundingClientRect()
+                  const minutes = snapMinutes(((clickEvent.clientY - rect.top) / hourHeight) * 60)
+                  openNewEventDialog({ date: day, start: minutes, end: Math.min(minutes + 60, 1440) })
+                },
+              },
+              day === today
+                ? React.createElement('div', {
+                    className: 'tb-cal-now',
+                    style: { top: `${(currentMinutes / 60) * hourHeight}px` },
+                    'aria-hidden': 'true',
+                  })
+                : null,
+              layoutFor(day).map(entry =>
+                React.createElement(EventBlock, {
+                  key: entry.event.id,
+                  t,
+                  event: entry.event,
+                  hourHeight,
+                  column: entry.column,
+                  columns: entry.columns,
+                  linked: Boolean(entry.event.taskId && taskById.has(entry.event.taskId)),
+                }),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  )
+}
+
+function initialEventDraft(editing, prefill = {}) {
+  const start = editing ? editing.start : Number.isFinite(prefill.start) ? prefill.start : 9 * 60
+  const end = editing ? editing.end : Number.isFinite(prefill.end) ? prefill.end : start + 60
+  return {
+    title: editing?.title || '',
+    note: editing?.note || '',
+    date: editing?.date || prefill.date || todayKey(),
+    start: formatClock(start),
+    end: formatClock(Math.min(end, 1439)),
+  }
+}
+
+export function EventDialog({ t, activeSpaceId, activeSpaceName }) {
+  const state = useBoardState()
+  const dialog = state.dialog
+  const editing = dialog?.eventId ? state.events.find(event => event.id === dialog.eventId) : null
+  const missing = Boolean(dialog?.eventId && !editing)
+  const draft = initialEventDraft(editing, dialog?.prefill)
+  const [title, setTitle] = React.useState(draft.title)
+  const [note, setNote] = React.useState(draft.note)
+  const [date, setDate] = React.useState(draft.date)
+  const [start, setStart] = React.useState(draft.start)
+  const [end, setEnd] = React.useState(draft.end)
+  const [createTask, setCreateTask] = React.useState(false)
+  const [error, setError] = React.useState('')
+  const [busy, setBusy] = React.useState(false)
+  const [confirming, setConfirming] = React.useState(false)
+
+  if (missing) {
+    return React.createElement(
+      Modal,
+      { title: t('Event'), onClose: closeDialog, width: 420 },
+      React.createElement('p', { className: 'tb-hint' }, t('Event not found.')),
+    )
+  }
+
+  const linkedTask = editing?.taskId ? state.tasks.find(task => task.id === editing.taskId) : null
+  const span = activeSpaceName || t('Default directory')
+
+  const submit = async formEvent => {
+    formEvent.preventDefault()
+    if (busy) return
+    if (!title.trim()) {
+      setError(t('Event title is required.'))
+      return
+    }
+    const startMinute = parseClock(start)
+    const endMinute = parseClock(end)
+    if (startMinute === null || endMinute === null) {
+      setError(t('End time must be after start time.'))
+      return
+    }
+    if (endMinute <= startMinute) {
+      setError(t('End time must be after start time.'))
+      return
+    }
+    setError('')
+    setBusy(true)
+    const payload = { title, note, date, start: startMinute, end: endMinute }
+    const result = editing
+      ? await actions.updateEvent(editing.id, payload)
+      : await actions.addEvent(
+          createTask ? { ...payload, createTask: true, spaceId: activeSpaceId || undefined } : payload,
+        )
+    setBusy(false)
+    if (!result) return
+    closeDialog()
+    if (result.task) notify(t('Task created from event'))
+    else notify(t(editing ? 'Event updated' : 'Event created'))
+  }
+
+  const remove = async () => {
+    if (busy) return
+    setBusy(true)
+    const result = await actions.removeEvent(editing.id)
+    setBusy(false)
+    if (!result) return
+    closeDialog()
+    notify(t('Event deleted'))
+  }
+
+  const linkTask = async () => {
+    if (busy) return
+    setBusy(true)
+    const result = await actions.eventToTask(editing.id)
+    setBusy(false)
+    if (result) notify(t('Task created from event'))
+  }
+
+  const openTask = () => {
+    if (!linkedTask) return
+    closeDialog()
+    openDetail(linkedTask.id)
+  }
+
+  const footer = confirming
+    ? React.createElement(
+        React.Fragment,
+        null,
+        React.createElement('span', { className: 'tb-hint' }, t('Delete this event?')),
+        React.createElement('span', { className: 'tb-spacer' }),
+        React.createElement('button', { type: 'button', className: 'tb-btn', onClick: () => setConfirming(false) }, t('Cancel')),
+        React.createElement(
+          'button',
+          { type: 'button', className: 'tb-btn is-danger is-armed', disabled: busy, onClick: remove },
+          t('Delete'),
+        ),
+      )
+    : React.createElement(
+        React.Fragment,
+        null,
+        React.createElement('button', { type: 'button', className: 'tb-btn', onClick: closeDialog }, t('Cancel')),
+        React.createElement('span', { className: 'tb-spacer' }),
+        editing
+          ? React.createElement(
+              'button',
+              { type: 'button', className: 'tb-btn is-danger', onClick: () => setConfirming(true) },
+              React.createElement(IconTrash, { size: 13 }),
+              t('Delete event'),
+            )
+          : null,
+        React.createElement(
+          'button',
+          { type: 'submit', className: 'tb-btn is-primary', disabled: busy || !title.trim() },
+          editing ? t('Save') : t('Create event'),
+        ),
+      )
+
+  return React.createElement(
+    Modal,
+    { title: editing ? t('Edit event') : t('New event'), onClose: closeDialog, width: 540 },
+    React.createElement(
+      'form',
+      { className: 'tb-form', onSubmit: submit },
+      React.createElement(
+        'label',
+        { className: 'tb-field' },
+        React.createElement('span', null, t('Event title')),
+        React.createElement('input', {
+          value: title,
+          required: true,
+          maxLength: 200,
+          autoFocus: true,
+          placeholder: t('What is this about?'),
+          onChange: changeEvent => setTitle(changeEvent.target.value),
+        }),
+      ),
+      React.createElement(
+        'label',
+        { className: 'tb-field' },
+        React.createElement('span', null, t('Date')),
+        React.createElement('input', {
+          type: 'date',
+          value: date,
+          required: true,
+          onChange: changeEvent => setDate(changeEvent.target.value),
+        }),
+      ),
+      React.createElement(
+        'div',
+        { className: 'tb-field-row' },
+        React.createElement(
+          'label',
+          { className: 'tb-field' },
+          React.createElement('span', null, t('Start time')),
+          React.createElement('input', {
+            type: 'time',
+            value: start,
+            required: true,
+            step: 1800,
+            onChange: changeEvent => setStart(changeEvent.target.value),
+          }),
+        ),
+        React.createElement(
+          'label',
+          { className: 'tb-field' },
+          React.createElement('span', null, t('End time')),
+          React.createElement('input', {
+            type: 'time',
+            value: end,
+            required: true,
+            step: 1800,
+            onChange: changeEvent => setEnd(changeEvent.target.value),
+          }),
+        ),
+      ),
+      React.createElement(
+        'label',
+        { className: 'tb-field tb-note-field' },
+        React.createElement('span', null, t('Notes')),
+        React.createElement('textarea', {
+          rows: 4,
+          maxLength: 20000,
+          value: note,
+          placeholder: t('Any details for this event.'),
+          onChange: changeEvent => setNote(changeEvent.target.value),
+        }),
+      ),
+      editing
+        ? React.createElement(
+            'div',
+            { className: 'tb-event-link' },
+            React.createElement('span', { className: 'tb-event-link-label' }, t('Linked task')),
+            linkedTask
+              ? React.createElement(
+                  React.Fragment,
+                  null,
+                  React.createElement('b', { className: 'tb-event-link-title' }, linkedTask.title),
+                  React.createElement(
+                    'button',
+                    { type: 'button', className: 'tb-btn', onClick: openTask },
+                    t('Open task'),
+                  ),
+                )
+              : React.createElement(
+                  React.Fragment,
+                  null,
+                  React.createElement('span', { className: 'tb-hint' }, t('Create task')),
+                  React.createElement(
+                    'button',
+                    { type: 'button', className: 'tb-btn', disabled: busy, onClick: linkTask },
+                    React.createElement(IconPlus, { size: 13 }),
+                    t('Create task'),
+                  ),
+                ),
+          )
+        : React.createElement(
+            React.Fragment,
+            null,
+            React.createElement(
+              'label',
+              { className: 'tb-check' },
+              React.createElement('input', {
+                type: 'checkbox',
+                checked: createTask,
+                onChange: changeEvent => setCreateTask(changeEvent.target.checked),
+              }),
+              React.createElement('span', null, t('Create a task as well')),
+            ),
+            createTask
+              ? React.createElement('p', { className: 'tb-hint' }, t('The task is added to the todo column of {space}.', { space: span }))
+              : null,
+          ),
+      error ? React.createElement('p', { className: 'tb-error' }, error) : null,
+      React.createElement('div', { className: 'tb-dialog-foot' }, footer),
+    ),
+  )
+}

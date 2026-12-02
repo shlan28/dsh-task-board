@@ -2,6 +2,7 @@
 // 会话操作（建会话、派发提示词）由 host.js 负责，这里只记录状态。
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { normalizeEvent, readEventInput } from './calendar.js'
 
 export const COLUMNS = ['todo', 'doing', 'review', 'done']
 export const COLUMN_SET = new Set(COLUMNS)
@@ -10,7 +11,7 @@ export const DEFAULT_SPACE_ID = 'default'
 const DEFAULT_SPACE_NAMES = ['默认空间', 'default space']
 const WEEKDAY_SET = new Set(WEEKDAYS)
 const AUTOMATION_FREQUENCIES = new Set(['hourly', 'daily', 'weekly', 'custom'])
-const FILE_VERSION = 4
+const FILE_VERSION = 5
 export const EXECUTORS = new Set(['dsh', 'codex'])
 /** 卡片备注上限。超长在写入前报错，不做静默截断（见 docs/plans/2026-11-note-length.md）。 */
 export const NOTE_MAX = 20000
@@ -173,6 +174,7 @@ export class Board {
     this.now = now
     this.log = log
     this.tasks = []
+    this.events = []
     this.spaces = [defaultSpace()]
     this.activeSpaceId = DEFAULT_SPACE_ID
     this.revision = 0
@@ -214,6 +216,24 @@ export class Board {
           if (!ids.has(task.spaceId)) task.spaceId = DEFAULT_SPACE_ID
         }
       }
+      // 日程：非法条目丢弃；taskId 指向不存在的任务时自愈为未关联。
+      if (Array.isArray(parsed?.events)) {
+        const seen = new Set()
+        const taskIds = new Set(this.tasks.map(task => task.id))
+        for (const entry of parsed.events) {
+          const event = normalizeEvent(entry)
+          if (!event || !event.id || seen.has(event.id)) {
+            migrated = true
+            continue
+          }
+          seen.add(event.id)
+          if (event.taskId && !taskIds.has(event.taskId)) {
+            event.taskId = null
+            migrated = true
+          }
+          this.events.push(event)
+        }
+      }
     } catch (err) {
       if (err?.code !== 'ENOENT' && !(err instanceof SyntaxError)) this.log('task-board: 读取看板失败', err)
     }
@@ -234,6 +254,7 @@ export class Board {
         queue: space.queue ? { ...space.queue, cardIds: [...space.queue.cardIds] } : null,
       })),
       activeSpaceId: this.activeSpaceId,
+      events: this.events.map(event => ({ ...event })),
       revision: this.revision,
       columns: [...COLUMNS],
       now: this.now(),
@@ -242,6 +263,72 @@ export class Board {
 
   find(id) {
     return this.tasks.find(task => task.id === id)
+  }
+
+  findEvent(id) {
+    return this.events.find(event => event.id === id)
+  }
+
+  /** 新建日程；时间、标题与说明由 calendar.js 统一校验。 */
+  addEvent(input) {
+    const read = readEventInput(input)
+    if (!read.ok) return read
+    const event = {
+      id: newId('e'),
+      ...read.value,
+      taskId: null,
+      createdAt: this.now(),
+      updatedAt: this.now(),
+    }
+    this.events.push(event)
+    this.touch()
+    return { ok: true, event }
+  }
+
+  /** 局部更新日程；只接受 title/note/date/start/end，taskId 只能走关联操作。 */
+  updateEvent(id, patch = {}) {
+    const event = this.findEvent(id)
+    if (!event) return { ok: false, error: '日程不存在' }
+    const read = readEventInput({ ...event, ...patch })
+    if (!read.ok) return read
+    Object.assign(event, read.value, { updatedAt: this.now() })
+    this.touch()
+    return { ok: true, event }
+  }
+
+  removeEvent(id) {
+    const index = this.events.findIndex(event => event.id === id)
+    if (index < 0) return { ok: false, error: '日程不存在' }
+    this.events.splice(index, 1)
+    this.touch()
+    return { ok: true }
+  }
+
+  /** 把日程关联到任务；一条日程只关联一个任务，已关联的拒绝重复创建。 */
+  linkEventTask(id, taskId) {
+    const event = this.findEvent(id)
+    if (!event) return { ok: false, error: '日程不存在' }
+    if (!this.find(taskId)) return { ok: false, error: '任务不存在' }
+    if (event.taskId) return { ok: false, error: '这条日程已经关联任务了' }
+    event.taskId = taskId
+    event.updatedAt = this.now()
+    this.touch()
+    return { ok: true, event }
+  }
+
+  /** 任务被删除/清空后，把指向它的日程恢复成未关联。 */
+  unlinkTaskEvents(taskIds) {
+    const ids = new Set(Array.isArray(taskIds) ? taskIds : [taskIds])
+    let changed = false
+    for (const event of this.events) {
+      if (event.taskId && ids.has(event.taskId)) {
+        event.taskId = null
+        event.updatedAt = this.now()
+        changed = true
+      }
+    }
+    if (changed) this.touch()
+    return changed
   }
 
   /**
@@ -496,6 +583,7 @@ export class Board {
     const index = this.tasks.findIndex(task => task.id === id)
     if (index < 0) return false
     this.tasks.splice(index, 1)
+    this.unlinkTaskEvents([id])
     this.touch()
     return true
   }
@@ -527,10 +615,14 @@ export class Board {
   /** 只清空指定空间（缺省当前空间）的已完成卡片。 */
   clearDone(spaceId) {
     const target = this.space(spaceId)?.id || this.activeSpaceId
-    const before = this.tasks.length
-    this.tasks = this.tasks.filter(task => !(task.column === 'done' && task.spaceId === target))
-    if (this.tasks.length !== before) this.touch()
-    return before - this.tasks.length
+    const removed = this.tasks
+      .filter(task => task.column === 'done' && task.spaceId === target)
+      .map(task => task.id)
+    if (!removed.length) return 0
+    this.tasks = this.tasks.filter(task => !removed.includes(task.id))
+    this.unlinkTaskEvents(removed)
+    this.touch()
+    return removed.length
   }
 
   /** Codex 卡进入队列：先放进「进行中」，等运行槽位。 */
@@ -799,6 +891,7 @@ export class Board {
       spaces: this.spaces,
       activeSpaceId: this.activeSpaceId,
       tasks: this.tasks,
+      events: this.events,
     })
     this.queue = this.queue
       .then(async () => {

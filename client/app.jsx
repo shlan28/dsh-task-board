@@ -2,11 +2,14 @@
 import React from 'react'
 import { formatDateTime, formatRelative, getClientContext, localeId, useT } from './i18n.js'
 import { doneInRange } from './done-range.js'
+import { CalendarPanel, EventDialog } from './calendar.jsx'
+import { addDays, formatWeekRange, todayKey, weekDays } from './week.js'
 import {
   IconAgent,
   IconChat,
   IconCheck,
   IconChevron,
+  IconChevronLeft,
   IconClock,
   IconExternal,
   IconFolder,
@@ -32,6 +35,7 @@ import {
   notify,
   openAddDialog,
   openAgentDialog,
+  openNewEventDialog,
   openDetail,
   openRemoveSpaceDialog,
   openSpaceDialog,
@@ -41,6 +45,7 @@ import {
   setFilter,
   setQuery,
   setState,
+  setView,
   useBoardState,
 } from './store.js'
 import { IconButton, Modal, ProgressDots, StatusPill, Toast } from './ui.jsx'
@@ -821,13 +826,48 @@ function QueueButton({ t, space, tasks }) {
   )
 }
 
-function Header({ t, tasks, query, filter, spaces, activeSpaceId, spaceCounts, activeSpace }) {
+const VIEWS = [
+  { id: 'board', key: 'Task board' },
+  { id: 'calendar', key: 'Calendar' },
+]
+
+function monthOf(date, locale) {
+  try {
+    return new Intl.DateTimeFormat(locale, { month: 'long' }).format(date)
+  } catch {
+    return ''
+  }
+}
+
+function ViewTabs({ t, view }) {
+  return React.createElement(
+    'div',
+    { className: 'tb-viewtabs', role: 'tablist', 'aria-label': t('View') },
+    VIEWS.map(entry =>
+      React.createElement(
+        'button',
+        {
+          key: entry.id,
+          type: 'button',
+          role: 'tab',
+          'aria-selected': view === entry.id,
+          className: view === entry.id ? 'is-on' : '',
+          onClick: () => setView(entry.id),
+        },
+        t(entry.key),
+      ),
+    ),
+  )
+}
+
+function Header({ t, view, week, onShiftWeek, tasks, query, filter, spaces, activeSpaceId, spaceCounts, activeSpace, weekEventCount }) {
   const now = new Date()
   const locale = localeId()
+  const calendar = view === 'calendar'
   let month = ''
   let day = ''
   try {
-    month = new Intl.DateTimeFormat(locale, { month: 'long' }).format(now)
+    month = monthOf(calendar && week?.[3] ? new Date(`${week[3]}T00:00:00`) : now, locale)
     day = new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric', weekday: 'long' }).format(now)
   } catch {
     month = ''
@@ -847,81 +887,150 @@ function Header({ t, tasks, query, filter, spaces, activeSpaceId, spaceCounts, a
         React.createElement(
           'div',
           { className: 'tb-head-title' },
-          React.createElement('h1', null, t('Task board')),
+          React.createElement(ViewTabs, { t, view }),
           month ? React.createElement('span', { className: 'tb-kicker' }, month) : null,
         ),
-        React.createElement(
-          'p',
-          { className: 'tb-head-date' },
-          t('Today is {date}', { date: day }),
-          React.createElement('span', { className: 'tb-sep' }, '·'),
-          t('{n} running', { n: running }),
-          React.createElement('span', { className: 'tb-sep' }, '·'),
-          t('{n} to review', { n: review }),
-        ),
+        calendar
+          ? React.createElement(
+              'p',
+              { className: 'tb-head-date tb-weekmeta' },
+              React.createElement('b', null, formatWeekRange(week, locale)),
+              React.createElement('span', { className: 'tb-sep' }, '·'),
+              t('{n} events this week', { n: weekEventCount }),
+            )
+          : React.createElement(
+              'p',
+              { className: 'tb-head-date' },
+              t('Today is {date}', { date: day }),
+              React.createElement('span', { className: 'tb-sep' }, '·'),
+              t('{n} running', { n: running }),
+              React.createElement('span', { className: 'tb-sep' }, '·'),
+              t('{n} to review', { n: review }),
+            ),
       ),
       React.createElement(
         'div',
         { className: 'tb-head-top-actions' },
-        React.createElement(SpaceMenu, { t, spaces, activeSpaceId, counts: spaceCounts }),
-        React.createElement(QueueButton, { key: activeSpace?.id, t, space: activeSpace, tasks }),
+        calendar
+          ? React.createElement(
+              'div',
+              { className: 'tb-weeknav', role: 'group', 'aria-label': t('Calendar') },
+              React.createElement(
+                'button',
+                {
+                  type: 'button',
+                  className: 'tb-weeknav-step',
+                  title: t('Previous week'),
+                  'aria-label': t('Previous week'),
+                  onClick: () => onShiftWeek(-7),
+                },
+                React.createElement(IconChevronLeft, { size: 15 }),
+              ),
+              React.createElement('button', { type: 'button', onClick: () => onShiftWeek(0) }, t('This week')),
+              React.createElement(
+                'button',
+                {
+                  type: 'button',
+                  className: 'tb-weeknav-step',
+                  title: t('Next week'),
+                  'aria-label': t('Next week'),
+                  onClick: () => onShiftWeek(7),
+                },
+                React.createElement(IconChevron, { size: 15 }),
+              ),
+            )
+          : React.createElement(
+              React.Fragment,
+              null,
+              React.createElement(SpaceMenu, { t, spaces, activeSpaceId, counts: spaceCounts }),
+              React.createElement(QueueButton, { key: activeSpace?.id, t, space: activeSpace, tasks }),
+            ),
       ),
     ),
     React.createElement(
       'div',
       { className: 'tb-head-bottom' },
-      React.createElement(
-        'div',
-        { className: 'tb-head-overview' },
-        React.createElement(
-          'div',
-          { className: 'tb-filters', role: 'group', 'aria-label': t('Task board overview') },
-          FILTERS.map(entry =>
+      calendar
+        ? React.createElement(
+            React.Fragment,
+            null,
+            React.createElement('p', { className: 'tb-hint tb-cal-hint' }, t('Click an empty slot to add an event.')),
             React.createElement(
-              'button',
-              {
-                key: entry.id,
-                type: 'button',
-                className: filter === entry.id ? 'is-on' : '',
-                'aria-pressed': filter === entry.id,
-                onClick: () => setFilter(entry.id),
-              },
-              t(entry.key),
+              'div',
+              { className: 'tb-head-bottom-actions' },
+              React.createElement(
+                'button',
+                {
+                  type: 'button',
+                  className: 'tb-primary',
+                  onClick: () =>
+                    openNewEventDialog({
+                      date: week?.includes(todayKey()) ? todayKey() : week?.[0] || todayKey(),
+                      start: 9 * 60,
+                      end: 10 * 60,
+                    }),
+                },
+                React.createElement(IconPlus, { size: 15 }),
+                t('New event'),
+              ),
+            ),
+          )
+        : React.createElement(
+            React.Fragment,
+            null,
+            React.createElement(
+              'div',
+              { className: 'tb-head-overview' },
+              React.createElement(
+                'div',
+                { className: 'tb-filters', role: 'group', 'aria-label': t('Task board overview') },
+                FILTERS.map(entry =>
+                  React.createElement(
+                    'button',
+                    {
+                      key: entry.id,
+                      type: 'button',
+                      className: filter === entry.id ? 'is-on' : '',
+                      'aria-pressed': filter === entry.id,
+                      onClick: () => setFilter(entry.id),
+                    },
+                    t(entry.key),
+                  ),
+                ),
+              ),
+              React.createElement(
+                'label',
+                { className: 'tb-search' },
+                React.createElement(IconSearch, { size: 15 }),
+                React.createElement('input', {
+                  type: 'search',
+                  value: query,
+                  placeholder: t('Search cards'),
+                  'aria-label': t('Search cards'),
+                  onChange: event => setQuery(event.target.value),
+                }),
+                query
+                  ? React.createElement('button', {
+                      type: 'button',
+                      className: 'tb-search-clear',
+                      'aria-label': t('Close'),
+                      onClick: () => setQuery(''),
+                    }, React.createElement(IconX, { size: 13 }))
+                  : null,
+              ),
+            ),
+            React.createElement(
+              'div',
+              { className: 'tb-head-bottom-actions' },
+              React.createElement(
+                'button',
+                { type: 'button', className: 'tb-primary', onClick: () => openAddDialog('todo') },
+                React.createElement(IconPlus, { size: 15 }),
+                t('New task'),
+              ),
+              React.createElement(AgentButton, { t }),
             ),
           ),
-        ),
-        React.createElement(
-          'label',
-          { className: 'tb-search' },
-          React.createElement(IconSearch, { size: 15 }),
-          React.createElement('input', {
-            type: 'search',
-            value: query,
-            placeholder: t('Search cards'),
-            'aria-label': t('Search cards'),
-            onChange: event => setQuery(event.target.value),
-          }),
-          query
-            ? React.createElement('button', {
-                type: 'button',
-                className: 'tb-search-clear',
-                'aria-label': t('Close'),
-                onClick: () => setQuery(''),
-              }, React.createElement(IconX, { size: 13 }))
-            : null,
-        ),
-      ),
-      React.createElement(
-        'div',
-        { className: 'tb-head-bottom-actions' },
-        React.createElement(
-          'button',
-          { type: 'button', className: 'tb-primary', onClick: () => openAddDialog('todo') },
-          React.createElement(IconPlus, { size: 15 }),
-          t('New task'),
-        ),
-        React.createElement(AgentButton, { t }),
-      ),
     ),
   )
 }
@@ -1773,6 +1882,12 @@ export function BoardPanel() {
   const state = useBoardState()
   const rootRef = React.useRef(null)
   const [width, setWidth] = React.useState(1200)
+  const [week, setWeek] = React.useState(() => weekDays(todayKey()))
+  const shiftWeek = delta =>
+    setWeek(current => {
+      const base = delta === 0 ? todayKey() : addDays(current[0], delta)
+      return weekDays(base)
+    })
 
   React.useEffect(() => {
     refresh()
@@ -1794,6 +1909,7 @@ export function BoardPanel() {
   const activeSpaceId = spaces.some(space => space.id === state.activeSpaceId) ? state.activeSpaceId : spaces[0].id
   const activeSpace = spaces.find(space => space.id === activeSpaceId) || spaces[0]
   const spaceTasks = state.tasks.filter(task => (task.spaceId || DEFAULT_SPACE_ID) === activeSpaceId)
+  const weekEvents = (state.events || []).filter(event => week.includes(event.date))
   const spaceCounts = {}
   for (const task of state.tasks) {
     const id = task.spaceId || DEFAULT_SPACE_ID
@@ -1826,6 +1942,9 @@ export function BoardPanel() {
     React.createElement('div', { className: 'tb-ambient', 'aria-hidden': 'true' }, React.createElement('i'), React.createElement('i'), React.createElement('i')),
     React.createElement(Header, {
       t,
+      view: state.view,
+      week,
+      onShiftWeek: shiftWeek,
       tasks: spaceTasks,
       query: state.query,
       filter: state.filter,
@@ -1833,6 +1952,7 @@ export function BoardPanel() {
       activeSpaceId,
       spaceCounts,
       activeSpace,
+      weekEventCount: weekEvents.length,
     }),
     state.error && !state.loaded
       ? React.createElement(
@@ -1844,31 +1964,33 @@ export function BoardPanel() {
         )
       : !state.loaded
         ? React.createElement('div', { className: 'tb-loading' }, t('Loading board…'))
-        : React.createElement(
-            'div',
-            { className: 'tb-board-wrap' },
-            React.createElement(
+        : state.view === 'calendar'
+          ? React.createElement(CalendarPanel, { t, week })
+          : React.createElement(
               'div',
-              { className: 'tb-board' },
-              state.columns.map(column => {
-                const tasks = visible.filter(task => task.column === column)
-                const total = spaceTasks.filter(task => task.column === column).length
-                return React.createElement(Column, {
-                  key: column,
-                  column,
-                  tasks,
-                  total,
-                  t,
-                  spaceId: activeSpaceId,
-                  doneRange: state.doneRange,
-                  onDoneRangeChange: setDoneRange,
-                })
-              }),
+              { className: 'tb-board-wrap' },
+              React.createElement(
+                'div',
+                { className: 'tb-board' },
+                state.columns.map(column => {
+                  const tasks = visible.filter(task => task.column === column)
+                  const total = spaceTasks.filter(task => task.column === column).length
+                  return React.createElement(Column, {
+                    key: column,
+                    column,
+                    tasks,
+                    total,
+                    t,
+                    spaceId: activeSpaceId,
+                    doneRange: state.doneRange,
+                    onDoneRangeChange: setDoneRange,
+                  })
+                }),
+              ),
+              spaceTasks.length > 0 && visible.length === 0 && hasNonDone
+                ? React.createElement('p', { className: 'tb-none' }, t('Nothing matches this filter.'))
+                : null,
             ),
-            spaceTasks.length > 0 && visible.length === 0 && hasNonDone
-              ? React.createElement('p', { className: 'tb-none' }, t('Nothing matches this filter.'))
-              : null,
-          ),
     dialogKind === 'task' && state.dialog
       ? React.createElement(
           Modal,
@@ -1895,6 +2017,14 @@ export function BoardPanel() {
           { title: t('Codex agent'), onClose: closeDialog, width: 560 },
           React.createElement(CodexAgentDialog, { t }),
         )
+      : null,
+    dialogKind === 'event' && state.dialog
+      ? React.createElement(EventDialog, {
+          key: state.dialog.eventId || `new-${state.dialog.prefill?.date || ''}-${state.dialog.prefill?.start ?? ''}`,
+          t,
+          activeSpaceId,
+          activeSpaceName: spaceName(activeSpace, t),
+        })
       : null,
     removeSpaceTarget ? React.createElement(RemoveSpaceDialog, { t, space: removeSpaceTarget, count: removeSpaceCount }) : null,
     detailTask ? React.createElement(DetailSheet, { task: detailTask, t, workspaces: state.workspaces }) : null,

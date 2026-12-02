@@ -232,6 +232,13 @@ export function apply(ctx) {
   const spaceLabel = space => (space?.id === DEFAULT_SPACE_ID ? '默认空间' : space?.name || '')
   const spaceBy = selector => board.space(typeof selector === 'string' ? selector : '')
 
+  /** 从日程建一张待办卡（标题/说明复制，落当前或指定空间）。 */
+  const createTaskFromEvent = (event, space) =>
+    board.add(
+      { title: event.title, note: event.note, column: 'todo', spaceId: space.id },
+      { source: 'board' },
+    )
+
   const sessionController = () => ctx.get('sessionController')
 
   /** 宿主注册的工作区；服务缺席时返回空列表，功能降级为默认目录。 */
@@ -1113,6 +1120,52 @@ export function apply(ctx) {
         await board.flushNow()
         await pruneImages(boardRoot, board.tasks.map(entry => entry.note))
         return { ok: true, removed, state: await snapshot() }
+      }
+      case 'addEvent': {
+        const wantsTask = body?.createTask === true
+        const space = wantsTask ? spaceBy(body.spaceId) : null
+        if (wantsTask && !space) return fail('空间不存在')
+        const result = board.addEvent(body)
+        if (!result.ok) return fail(result.error)
+        let task = null
+        if (wantsTask) {
+          task = createTaskFromEvent(result.event, space)
+          const linked = board.linkEventTask(result.event.id, task.id)
+          if (!linked.ok) {
+            board.remove(task.id)
+            board.removeEvent(result.event.id)
+            return fail(linked.error)
+          }
+        }
+        await board.flushNow()
+        return { ok: true, event: { ...result.event }, ...(task ? { task: { ...task } } : {}), state: await snapshot() }
+      }
+      case 'updateEvent': {
+        const result = board.updateEvent(id, body)
+        if (!result.ok) return fail(result.error)
+        await board.flushNow()
+        return { ok: true, event: { ...result.event }, state: await snapshot() }
+      }
+      case 'removeEvent': {
+        const result = board.removeEvent(id)
+        if (!result.ok) return fail(result.error)
+        await board.flushNow()
+        return { ok: true, state: await snapshot() }
+      }
+      case 'eventToTask': {
+        const event = board.findEvent(id)
+        if (!event) return fail('日程不存在')
+        if (event.taskId) return fail('这条日程已经关联任务了')
+        const space = spaceBy(body.spaceId)
+        if (!space) return fail('空间不存在')
+        const task = createTaskFromEvent(event, space)
+        const linked = board.linkEventTask(event.id, task.id)
+        if (!linked.ok) {
+          board.remove(task.id)
+          return fail(linked.error)
+        }
+        await board.flushNow()
+        return { ok: true, event: { ...linked.event }, task: { ...task }, state: await snapshot() }
       }
       case 'addSpace': {
         const result = board.addSpace(body?.name)

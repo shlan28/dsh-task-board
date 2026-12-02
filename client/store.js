@@ -5,13 +5,26 @@ const BASE = '/task-board'
 const COLUMNS = ['todo', 'doing', 'review', 'done']
 export const DEFAULT_SPACE_ID = 'default'
 
+/** 视图偏好是界面状态，不进 board.json；刷新/重开面板沿用上次选择。 */
+const VIEW_KEY = 'task-board:view'
+
+function readView() {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'calendar' ? 'calendar' : 'board'
+  } catch {
+    return 'board'
+  }
+}
+
 let snapshot = {
   tasks: [],
+  events: [],
   columns: COLUMNS,
   revision: -1,
   stamp: '',
   loaded: false,
   error: null,
+  view: readView(),
   filter: 'all',
   query: '',
   doneRange: '7d',
@@ -83,6 +96,7 @@ export async function refresh() {
     if (snapshot.loaded && stamp === snapshot.stamp && !snapshot.error) return true
     setState({
       tasks: Array.isArray(data?.tasks) ? data.tasks : [],
+      events: Array.isArray(data?.events) ? data.events : [],
       columns: Array.isArray(data?.columns) && data.columns.length ? data.columns : COLUMNS,
       spaces: Array.isArray(data?.spaces) ? data.spaces : [],
       activeSpaceId: typeof data?.activeSpaceId === 'string' ? data.activeSpaceId : '',
@@ -112,6 +126,7 @@ export async function act(op, payload = {}, { soft = false } = {}) {
       const revision = data.state.revision ?? snapshot.revision
       setState({
         tasks: Array.isArray(data.state.tasks) ? data.state.tasks : snapshot.tasks,
+        events: Array.isArray(data.state.events) ? data.state.events : snapshot.events,
         spaces: Array.isArray(data.state.spaces) ? data.state.spaces : snapshot.spaces,
         activeSpaceId:
           typeof data.state.activeSpaceId === 'string' ? data.state.activeSpaceId : snapshot.activeSpaceId,
@@ -151,6 +166,10 @@ export const actions = {
   stop: id => act('stop', { id }),
   accept: id => act('accept', { id }),
   remove: id => act('remove', { id }),
+  addEvent: payload => act('addEvent', payload),
+  updateEvent: (id, patch) => act('updateEvent', { id, ...patch }),
+  removeEvent: id => act('removeEvent', { id }),
+  eventToTask: (id, spaceId) => act('eventToTask', { id, ...(spaceId ? { spaceId } : {}) }),
   clearDone: spaceId => act('clearDone', spaceId ? { spaceId } : {}),
   startQueue: spaceId => act('startQueue', spaceId ? { spaceId } : {}),
   stopQueue: spaceId => act('stopQueue', spaceId ? { spaceId } : {}),
@@ -160,6 +179,18 @@ export const actions = {
   detectAgent: () => act('agentDetect', {}, { soft: true }),
   testAgent: () => act('agentTest', {}, { soft: true }),
   saveAgent: config => act('agentSave', { config }, { soft: true }),
+}
+
+/** 切换任务看板 / 日历；只改客户端视图偏好。 */
+export function setView(view) {
+  const next = view === 'calendar' ? 'calendar' : 'board'
+  if (snapshot.view === next) return
+  setState({ view: next })
+  try {
+    localStorage.setItem(VIEW_KEY, next)
+  } catch {
+    // 无 localStorage（隐私模式等）时只保留内存状态
+  }
 }
 
 /** 切换空间时收起详情抽屉，避免看着别的空间里的卡。 */
@@ -184,6 +215,15 @@ export function setDoneRange(doneRange) {
 
 export function openAddDialog(column = 'todo') {
   setState({ dialog: { kind: 'task', column } })
+}
+
+/** 新建日程；prefill 里带 date/start/end 时由点空白格传入。 */
+export function openNewEventDialog(prefill = {}) {
+  setState({ dialog: { kind: 'event', eventId: null, prefill } })
+}
+
+export function openEventDialog(eventId) {
+  setState({ dialog: { kind: 'event', eventId } })
 }
 
 export function openSpaceDialog() {
