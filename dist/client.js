@@ -243,10 +243,8 @@ var Wt=Object.create;var oe=Object.defineProperty;var Ft=Object.getOwnPropertyDe
   font-weight: 500;
 }
 .tb-card-title {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  /* \u6807\u9898\u6309\u5361\u7247\u5BBD\u5EA6\u6362\u884C\uFF0C\u4E0D\u505A\u884C\u6570\u6298\u53E0\uFF08\u89C1 docs/plans/2026-12-card-title-wrap.md\uFF09 */
+  overflow-wrap: anywhere;
   font-size: 13px;
   font-weight: 600;
   line-height: 19px;
@@ -375,8 +373,9 @@ var Wt=Object.create;var oe=Object.defineProperty;var Ft=Object.getOwnPropertyDe
 }
 .tb-dialog { width: min(520px, 100%); max-height: min(86vh, 780px); animation: tb-pop .2s cubic-bezier(.2, .8, .2, 1) both; }
 .tb-sheet { width: min(468px, 100%); animation: tb-slide .24s cubic-bezier(.2, .8, .2, 1) both; }
-.tb-dialog-head { display: flex; align-items: center; gap: 10px; padding: 17px 18px 11px 20px; }
-.tb-dialog-head h2 { flex: 1; min-width: 0; font-size: 15.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-dialog-head { display: flex; align-items: flex-start; gap: 10px; padding: 17px 18px 11px 20px; }
+/* \u957F\u6807\u9898\u6309\u5934\u533A\u5BBD\u5EA6\u6362\u884C\uFF0C\u4E0D\u518D\u5355\u884C\u7701\u7565\uFF1B\u7F16\u8F91/\u5173\u95ED\u6309\u94AE\u8DDF\u7740\u8D34\u9876 */
+.tb-dialog-head h2 { flex: 1; min-width: 0; padding-top: 2px; font-size: 15.5px; font-weight: 600; overflow-wrap: anywhere; }
 .tb-dialog-head-actions { display: flex; align-items: center; gap: 2px; flex: none; }
 /* \u62BD\u5C49\u6807\u9898\u539F\u4F4D\u7F16\u8F91\uFF1A\u8F93\u5165\u6846\u9876\u6389 h2 \u7684\u4F4D\u7F6E\uFF0C\u5BBD\u5EA6\u8DDF\u7740\u6807\u9898\u533A\u8D70 */
 .tb-title-edit { flex: 1; min-width: 0; display: flex; }
@@ -781,11 +780,13 @@ var Wt=Object.create;var oe=Object.defineProperty;var Ft=Object.getOwnPropertyDe
 
 /* \u5DF2\u5B8C\u6210\uFF1A\u4E24\u884C\u5C0F\u5361 + \u65E5\u671F\u7B5B\u9009 */
 .tb-card.is-compact { gap: 2px; padding: 8px 11px; border-radius: 12px; }
-.tb-done-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tb-done-line { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
 .tb-done-dot {
   width: 6px;
   height: 6px;
   flex: none;
+  /* \u6807\u9898\u53EF\u80FD\u6362\u884C\uFF0C\u5706\u70B9\u8DDF\u7B2C\u4E00\u884C\u6587\u5B57\u5BF9\u9F50 */
+  margin-top: 6px;
   border-radius: 50%;
   background: var(--tb-accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--tb-accent) 18%, transparent);
@@ -793,7 +794,6 @@ var Wt=Object.create;var oe=Object.defineProperty;var Ft=Object.getOwnPropertyDe
 .tb-card.is-compact .tb-card-title {
   flex: 1;
   min-width: 0;
-  -webkit-line-clamp: 1;
   font-size: 12.5px;
   font-weight: 550;
   line-height: 17px;
