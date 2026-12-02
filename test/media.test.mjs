@@ -152,7 +152,22 @@ test('handleImage：上传 → 读取字节一致，带正确的 content-type', 
     assert.equal(getRes.statusCode, 200)
     assert.equal(getRes.headers['content-type'], 'image/png')
     assert.equal(getRes.headers['x-content-type-options'], 'nosniff')
+    assert.equal(getRes.headers['cache-control'], 'private, max-age=31536000, immutable')
     assert.deepEqual(Buffer.concat(getRes.chunks), PNG)
+  })
+})
+
+test('handleImage：HEAD 只回头和头，不流正文', async () => {
+  await withRoot(async root => {
+    const saved = await saveImageBuffer(root, PNG)
+    const headRes = mockResponse()
+    const handled = await handleImage(root, mockRequest({ url: saved.url, method: 'HEAD' }), headRes, saved.url.slice('/task-board'.length))
+    assert.equal(handled, true)
+    assert.equal(headRes.statusCode, 200)
+    assert.equal(headRes.headers['content-type'], 'image/png')
+    assert.equal(headRes.headers['content-length'], String(PNG.length))
+    assert.equal(headRes.headers['cache-control'], 'private, max-age=31536000, immutable')
+    assert.deepEqual(headRes.chunks, [])
   })
 })
 
@@ -180,6 +195,12 @@ test('handleImage：跨站上传被拒，非图片 415，超限 413', async () =
 test('handleImage：不认识的路径交还给路由', async () => {
   await withRoot(async root => {
     assert.equal(await handleImage(root, mockRequest({ url: '/task-board/state', method: 'GET' }), mockResponse(), '/state'), false)
-    assert.equal(await handleImage(root, mockRequest({ url: '/task-board/image/missing.png', method: 'GET' }), mockResponse(), '/image/missing.png'), true)
+    const missingRes = mockResponse()
+    assert.equal(
+      await handleImage(root, mockRequest({ url: '/task-board/image/missing.png', method: 'GET' }), missingRes, '/image/missing.png'),
+      true,
+    )
+    assert.equal(missingRes.statusCode, 404)
+    assert.equal(jsonOf(missingRes).error, '图片不存在')
   })
 })
