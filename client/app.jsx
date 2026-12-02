@@ -954,7 +954,7 @@ function Header({ t, view, week, onShiftWeek, tasks, query, filter, spaces, acti
         ? React.createElement(
             React.Fragment,
             null,
-            React.createElement('p', { className: 'tb-hint tb-cal-hint' }, t('Click an empty slot to add an event.')),
+            React.createElement('span', { className: 'tb-spacer' }),
             React.createElement(
               'div',
               { className: 'tb-head-bottom-actions' },

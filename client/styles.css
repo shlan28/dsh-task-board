@@ -919,7 +919,6 @@
 .tb-weeknav button:hover { background: color-mix(in srgb, var(--tb-ink) 7%, transparent); color: var(--tb-ink); }
 .tb-weeknav-step { display: grid; place-items: center; padding: 0 8px; }
 .tb-weekmeta b { font-weight: 600; color: var(--tb-ink); }
-.tb-cal-hint { margin: 0; }
 
 /* 日历：按设计稿使用固定的浅色卡面；暗色主题另给一套 token */
 .tb-cal-wrap {

@@ -261,7 +261,6 @@ const zh = {
   'Delete event': '删除日程',
   'Space': '空间',
   'Choose a space for the task.': '请选择任务要加入的空间。',
-  'Click an empty slot to add an event.': '点空白时段即可新建日程。',
   'What is this about?': '这件事是什么？',
 }
 
@@ -523,7 +522,6 @@ const en = {
   'Delete event': 'Delete event',
   'Space': 'Space',
   'Choose a space for the task.': 'Choose a space for the task.',
-  'Click an empty slot to add an event.': 'Click an empty slot to add an event.',
   'What is this about?': 'What is this about?',
 }
 
