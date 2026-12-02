@@ -1937,7 +1937,7 @@ export function BoardPanel() {
 
   return React.createElement(
     'div',
-    { className: `tb-root ${width < 980 ? 'is-narrow' : ''}`, ref: rootRef },
+    { className: `tb-root ${width < 980 ? 'is-narrow' : ''} ${state.view === 'calendar' ? 'is-calendar' : ''}`, ref: rootRef },
     React.createElement('style', null, css),
     React.createElement('div', { className: 'tb-ambient', 'aria-hidden': 'true' }, React.createElement('i'), React.createElement('i'), React.createElement('i')),
     React.createElement(Header, {
