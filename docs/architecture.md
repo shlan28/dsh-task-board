@@ -78,7 +78,7 @@ Host 半片通过 `ctx.get(...)` 可选依赖宿主服务：`sessionController`�
   迁移/自愈都会 `touch()` 把文件落成 v5。
 - 接口：`GET /task-board/state` 多返回 `events`；`POST /task-board/op` 新增 `addEvent`（可带 `createTask`）、
   `updateEvent`、`removeEvent`、`eventToTask`。说明上限沿用 20000 字，`taskId` 只由关联操作写入。
-- 关联：从日程建任务时把标题/说明复制成当前空间的「待办」，再写回 `event.taskId`；一条日程只关联一个任务。
+- 关联：从日程建任务时把标题/说明复制成所选空间的「待办」（默认当前空间），再写回 `event.taskId`；一条日程只关联一个任务。
   删任务（含「清空已完成」）时 `Board` 自动解绑，删日程不动任务；不做双向同步。
 - 客户端：视图偏好存 `localStorage`（`task-board:view`），不写 `board.json`；日历全局一份，不跟空间隔离。
   页头 tab 用 `role="tablist"`，日历模式隐藏空间 / 排队 / 筛选 / 搜索 / 新建任务 / Codex 图标。
