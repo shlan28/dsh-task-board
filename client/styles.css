@@ -921,9 +921,7 @@
 .tb-weekmeta b { font-weight: 600; color: var(--tb-ink); }
 .tb-cal-hint { margin: 0; }
 
-/* 日历：半透明卡片、无外框、只有极淡横线 */
-.tb-root.is-calendar { background: color-mix(in srgb, var(--tb-brand) 4%, var(--dsw-alias-bg-base)); }
-.tb-root.is-calendar .tb-ambient i { opacity: .64; }
+/* 日历：按设计稿使用固定的浅色卡面；暗色主题另给一套 token */
 .tb-cal-wrap {
   position: relative;
   z-index: 1;
@@ -935,10 +933,29 @@
   overflow-y: hidden;
 }
 .tb-cal {
-  --tb-cal-surface: color-mix(in srgb, var(--tb-brand) 5%, var(--tb-surface));
-  --tb-cal-ink: color-mix(in srgb, var(--tb-ink) 88%, var(--tb-brand));
-  --tb-cal-line: color-mix(in srgb, #737a95 15%, var(--tb-surface));
-  --tb-cal-line-soft: color-mix(in srgb, #737a95 7.5%, var(--tb-surface));
+  --tb-cal-ink: #2c3350;
+  --tb-cal-ink2: #737a92;
+  --tb-cal-faint: #9a9eb1;
+  --tb-cal-line: #e9eaf0;
+  --tb-cal-line-soft: #f4f5fa;
+  --tb-cal-card: rgba(247, 249, 255, .96);
+  --tb-cal-card2: rgba(242, 245, 253, .94);
+  --tb-cal-head-bg: rgba(238, 242, 252, .98);
+  --tb-cal-today-head: #e4eafc;
+  --tb-cal-today-lane: #f2f4fd;
+  --tb-cal-pill-bg: #2c3350;
+  --tb-cal-pill-ink: #ffffff;
+  --tb-cal-event-blue: #dfe6fc;
+  --tb-cal-event-blue-bar: #8ca4eb;
+  --tb-cal-event-green: #d9ebed;
+  --tb-cal-event-green-bar: #8ebeaf;
+  --tb-cal-action-bg: rgba(255, 255, 255, .68);
+  --tb-cal-action-ink: #4a5a90;
+  --tb-cal-action-ink-task: #3f8a70;
+  --tb-cal-chip-bg: rgba(255, 255, 255, .55);
+  --tb-cal-chip-ink: #3f8f72;
+  --tb-cal-scroll: rgba(44, 51, 80, .16);
+  --tb-cal-shadow: rgba(30, 26, 80, .28);
   flex: 1;
   min-width: 760px;
   min-height: 0;
@@ -947,17 +964,42 @@
   overflow: hidden;
   border: 0;
   border-radius: 22px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--tb-cal-surface) 80%, transparent), color-mix(in srgb, var(--tb-cal-surface) 64%, transparent));
-  backdrop-filter: blur(18px) saturate(1.05);
-  box-shadow: 0 34px 90px -66px color-mix(in srgb, #1e1a50 55%, transparent);
+  background: linear-gradient(180deg, var(--tb-cal-card), var(--tb-cal-card2));
+  box-shadow: 0 30px 80px -58px var(--tb-cal-shadow);
+  color: var(--tb-cal-ink);
+}
+body[data-ds-dark-theme] .tb-cal {
+  --tb-cal-ink: #e8eaf2;
+  --tb-cal-ink2: #a6abb8;
+  --tb-cal-faint: #8b90a0;
+  --tb-cal-line: #303543;
+  --tb-cal-line-soft: #282c37;
+  --tb-cal-card: rgba(28, 31, 41, .96);
+  --tb-cal-card2: rgba(23, 26, 34, .94);
+  --tb-cal-head-bg: rgba(35, 40, 54, .98);
+  --tb-cal-today-head: #2a3249;
+  --tb-cal-today-lane: #1f2432;
+  --tb-cal-pill-bg: #e8eaf2;
+  --tb-cal-pill-ink: #1c1f29;
+  --tb-cal-event-blue: #2a3350;
+  --tb-cal-event-blue-bar: #7f97e8;
+  --tb-cal-event-green: #1f3a33;
+  --tb-cal-event-green-bar: #6fc9a3;
+  --tb-cal-action-bg: rgba(255, 255, 255, .10);
+  --tb-cal-action-ink: #cbd2ff;
+  --tb-cal-action-ink-task: #7fd7b6;
+  --tb-cal-chip-bg: rgba(255, 255, 255, .10);
+  --tb-cal-chip-ink: #8fe0bf;
+  --tb-cal-scroll: rgba(255, 255, 255, .18);
+  --tb-cal-shadow: rgba(0, 0, 0, .6);
 }
 .tb-cal-head {
   flex: none;
   display: grid;
   grid-template-columns: 56px repeat(7, minmax(0, 1fr));
   height: 68px;
-  background: color-mix(in srgb, var(--tb-brand) 2%, color-mix(in srgb, var(--tb-ink) 1.5%, var(--tb-cal-surface)));
-  box-shadow: 0 12px 26px -24px color-mix(in srgb, var(--tb-ink) 36%, transparent);
+  background: var(--tb-cal-head-bg);
+  box-shadow: 0 12px 26px -24px rgba(30, 38, 70, .38);
 }
 .tb-cal-dayhead {
   display: flex;
@@ -976,21 +1018,21 @@
   white-space: nowrap;
   font-size: 10.5px;
   letter-spacing: .08em;
-  color: var(--tb-ink2);
+  color: var(--tb-cal-ink2);
 }
 .tb-cal-dn { font-size: 16px; line-height: 23px; font-weight: 650; color: var(--tb-cal-ink); letter-spacing: -.01em; }
-.tb-cal-dayhead.is-today { background: color-mix(in srgb, var(--tb-brand) 10%, transparent); }
-.tb-cal-dayhead.is-today .tb-cal-wd { color: color-mix(in srgb, var(--tb-brand) 78%, var(--tb-ink)); }
+.tb-cal-dayhead.is-today { background: var(--tb-cal-today-head); }
+.tb-cal-dayhead.is-today .tb-cal-wd { color: #5069d8; }
 .tb-cal-dayhead.is-today .tb-cal-dn {
   padding: 0 9px;
   border-radius: 9px;
-  background: var(--tb-ink);
-  color: var(--dsw-alias-bg-base);
+  background: var(--tb-cal-pill-bg);
+  color: var(--tb-cal-pill-ink);
 }
 .tb-cal-body { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .tb-cal-body::-webkit-scrollbar { width: 8px; }
 .tb-cal-body::-webkit-scrollbar-track { background: transparent; }
-.tb-cal-body::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--tb-ink) 12%, transparent); border-radius: 99px; }
+.tb-cal-body::-webkit-scrollbar-thumb { background: var(--tb-cal-scroll); border-radius: 99px; }
 .tb-cal-grid {
   position: relative;
   display: grid;
@@ -1003,7 +1045,7 @@
   transform: translateY(0);
   font-size: 10px;
   line-height: 12px;
-  color: color-mix(in srgb, var(--tb-ink2) 72%, transparent);
+  color: var(--tb-cal-faint);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -1015,7 +1057,7 @@
     repeating-linear-gradient(to bottom, transparent 0 calc(var(--tb-cal-hour) - 1px), var(--tb-cal-line) calc(var(--tb-cal-hour) - 1px) var(--tb-cal-hour)),
     repeating-linear-gradient(to bottom, transparent 0 calc(var(--tb-cal-half) - 1px), var(--tb-cal-line-soft) calc(var(--tb-cal-half) - 1px) var(--tb-cal-half));
 }
-.tb-cal-lane.is-today { background-color: color-mix(in srgb, var(--tb-brand) 3.5%, transparent); }
+.tb-cal-lane.is-today { background-color: var(--tb-cal-today-lane); }
 .tb-cal-now {
   position: absolute;
   left: 0;
@@ -1033,7 +1075,7 @@
   height: 7px;
   border-radius: 50%;
   background: #ef5a68;
-  box-shadow: 0 0 0 3px color-mix(in srgb, #ef5a68 14%, transparent);
+  box-shadow: 0 0 0 3px rgba(239, 90, 104, .14);
 }
 .tb-cal-event {
   position: absolute;
@@ -1044,7 +1086,7 @@
   overflow: hidden;
   padding: 5px 8px 5px 10px;
   border-radius: 10px;
-  background: color-mix(in srgb, #8ea6f4 20%, transparent);
+  background: var(--tb-cal-event-blue);
   color: var(--tb-cal-ink);
   cursor: pointer;
   text-align: left;
@@ -1056,11 +1098,11 @@
   top: 0;
   bottom: 0;
   width: 3px;
-  background: #8ca4eb;
+  background: var(--tb-cal-event-blue-bar);
 }
-.tb-cal-event.is-task { background: color-mix(in srgb, #7fc4b0 22%, transparent); }
-.tb-cal-event.is-task::before { background: #8ebeaf; }
-.tb-cal-event:focus-visible { outline: 2px solid var(--tb-brand); outline-offset: 2px; }
+.tb-cal-event.is-task { background: var(--tb-cal-event-green); }
+.tb-cal-event.is-task::before { background: var(--tb-cal-event-green-bar); }
+.tb-cal-event:focus-visible { outline: 2px solid var(--tb-cal-event-blue-bar); outline-offset: 2px; }
 .tb-cal-event-main { min-width: 0; }
 .tb-cal-event-title {
   padding-right: 24px;
@@ -1078,8 +1120,20 @@
   white-space: nowrap;
   font-size: 9.5px;
   line-height: 12px;
-  color: color-mix(in srgb, var(--tb-cal-ink) 54%, transparent);
+  color: var(--tb-cal-ink2);
   font-variant-numeric: tabular-nums;
+}
+.tb-cal-event-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 3px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--tb-cal-chip-bg);
+  color: var(--tb-cal-chip-ink);
+  font-size: 9px;
+  line-height: 14px;
 }
 .tb-cal-event-act {
   position: absolute;
@@ -1092,14 +1146,15 @@
   height: 16px;
   padding: 0 5px;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--tb-surface) 58%, transparent);
-  color: color-mix(in srgb, var(--tb-cal-ink) 82%, transparent);
+  background: var(--tb-cal-action-bg);
+  color: var(--tb-cal-action-ink);
   font-size: 9px;
   line-height: 16px;
   white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(30, 40, 90, .06);
 }
-.tb-cal-event-act:hover { background: color-mix(in srgb, var(--tb-surface) 92%, transparent); }
-.tb-cal-event-act.is-task { color: #3f8a70; }
+.tb-cal-event-act:hover { filter: brightness(1.03); }
+.tb-cal-event-act.is-task { color: var(--tb-cal-action-ink-task); }
 .tb-cal-event.is-compact { padding: 3px 6px 3px 8px; }
 .tb-cal-event.is-compact .tb-cal-event-title { padding-right: 16px; font-size: 10px; line-height: 12px; }
 .tb-cal-event.is-compact .tb-cal-event-time { display: none; }

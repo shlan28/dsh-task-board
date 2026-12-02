@@ -79,6 +79,9 @@ function EventBlock({ t, event, hourHeight, column, columns, linked }) {
       { className: 'tb-cal-event-main' },
       React.createElement('div', { className: 'tb-cal-event-title' }, event.title),
       React.createElement('div', { className: 'tb-cal-event-time' }, `${formatClock(event.start)} – ${formatClock(event.end)}`),
+      linked && !compact
+        ? React.createElement('span', { className: 'tb-cal-event-chip' }, `✓ ${t('Linked task')}`)
+        : null,
     ),
     React.createElement(
       'button',
