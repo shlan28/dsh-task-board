@@ -1104,6 +1104,13 @@ body[data-ds-dark-theme] .tb-cal {
 }
 .tb-cal-event.is-task { background: var(--tb-cal-event-green); }
 .tb-cal-event.is-task::before { background: var(--tb-cal-event-green-bar); }
+.tb-cal-event.is-multiday .tb-cal-event-act { top: 4px; bottom: auto; }
+.tb-cal-event.is-fullday { justify-content: center; }
+.tb-cal-event.is-fullday .tb-cal-event-act { top: 50%; transform: translateY(-50%); }
+.tb-cal-event.is-continued-before:not(.is-continued-after):not(.is-fullday) { justify-content: flex-end; }
+.tb-cal-event.is-continued-before:not(.is-continued-after):not(.is-fullday) .tb-cal-event-act { top: auto; bottom: 4px; }
+.tb-cal-event.is-continued-before { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.tb-cal-event.is-continued-after { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .tb-cal-event:focus-visible { outline: 2px solid var(--tb-cal-event-blue-bar); outline-offset: 2px; }
 .tb-cal-event-main { min-width: 0; }
 .tb-cal-event-title {

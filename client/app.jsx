@@ -3,7 +3,7 @@ import React from 'react'
 import { formatDateTime, formatRelative, getClientContext, localeId, useT } from './i18n.js'
 import { doneInRange } from './done-range.js'
 import { CalendarPanel, EventDialog } from './calendar.jsx'
-import { addDays, formatWeekRange, todayKey, weekDays } from './week.js'
+import { addDays, eventOnDay, formatWeekRange, todayKey, weekDays } from './week.js'
 import {
   IconAgent,
   IconChat,
@@ -1909,7 +1909,7 @@ export function BoardPanel() {
   const activeSpaceId = spaces.some(space => space.id === state.activeSpaceId) ? state.activeSpaceId : spaces[0].id
   const activeSpace = spaces.find(space => space.id === activeSpaceId) || spaces[0]
   const spaceTasks = state.tasks.filter(task => (task.spaceId || DEFAULT_SPACE_ID) === activeSpaceId)
-  const weekEvents = (state.events || []).filter(event => week.includes(event.date))
+  const weekEvents = (state.events || []).filter(event => week.some(day => eventOnDay(event, day)))
   const eventSpaces = spaces.map(space => ({ id: space.id, label: spaceName(space, t) }))
   const spaceCounts = {}
   for (const task of state.tasks) {

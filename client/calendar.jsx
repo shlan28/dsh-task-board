@@ -11,8 +11,8 @@ import {
 } from './store.js'
 import { localeId } from './i18n.js'
 import {
-  dayEvents,
   dayNumber,
+  daySegments,
   formatClock,
   hourHeightFor,
   layoutDay,
@@ -29,10 +29,14 @@ const HOUR_START = 8
 /** 表头高度兜底值；正常情况下用实际 offsetHeight 计算可见网格高度。 */
 const HEAD_HEIGHT = 68
 
-function EventBlock({ t, event, hourHeight, column, columns, linked }) {
-  const height = ((event.end - event.start) / 60) * hourHeight
-  const top = (event.start / 60) * hourHeight
-  const compact = height < 44 || columns > 1
+function EventBlock({ t, event, segment, hourHeight, column, columns, linked }) {
+  const height = ((segment.end - segment.start) / 60) * hourHeight
+  const top = (segment.start / 60) * hourHeight
+  const endDate = event.endDate || event.date
+  const multiDay = endDate !== event.date
+  const fullDay = segment.start === 0 && segment.end === 1440
+  const compact = height < 44 || (columns > 1 && !multiDay)
+  const rangeTitle = `${event.title} · ${event.date} ${formatClock(event.start)} – ${endDate} ${formatClock(event.end)}`
 
   const onAction = clickEvent => {
     clickEvent.stopPropagation()
@@ -44,7 +48,7 @@ function EventBlock({ t, event, hourHeight, column, columns, linked }) {
   return React.createElement(
     'div',
     {
-      className: `tb-cal-event ${linked ? 'is-task' : ''} ${compact ? 'is-compact' : ''}`,
+      className: `tb-cal-event ${linked ? 'is-task' : ''} ${compact ? 'is-compact' : ''} ${multiDay ? 'is-multiday' : ''} ${fullDay ? 'is-fullday' : ''} ${segment.continuedBefore ? 'is-continued-before' : ''} ${segment.continuedAfter ? 'is-continued-after' : ''}`,
       style: {
         top: `${top}px`,
         height: `${height}px`,
@@ -53,7 +57,7 @@ function EventBlock({ t, event, hourHeight, column, columns, linked }) {
       },
       role: 'button',
       tabIndex: 0,
-      title: `${event.title} · ${formatClock(event.start)}–${formatClock(event.end)}`,
+      title: rangeTitle,
       onClick: clickEvent => {
         clickEvent.stopPropagation()
         openEventDialog(event.id)
@@ -70,7 +74,7 @@ function EventBlock({ t, event, hourHeight, column, columns, linked }) {
       'div',
       { className: 'tb-cal-event-main' },
       React.createElement('div', { className: 'tb-cal-event-title' }, event.title),
-      React.createElement('div', { className: 'tb-cal-event-time' }, `${formatClock(event.start)} – ${formatClock(event.end)}`),
+      React.createElement('div', { className: 'tb-cal-event-time' }, multiDay ? t('Multi-day') : `${formatClock(segment.start)} – ${formatClock(segment.end)}`),
       linked && !compact
         ? React.createElement('span', { className: 'tb-cal-event-chip' }, `✓ ${t('Linked task')}`)
         : null,
@@ -142,7 +146,7 @@ export function CalendarPanel({ t, week }) {
     topMinuteRef.current = Math.max(0, Math.min(1440, (element.scrollTop / hourHeight) * 60))
   }, [hourHeight])
 
-  const layoutFor = day => layoutDay(dayEvents(events, day))
+  const layoutFor = day => layoutDay(daySegments(events, day))
   const taskById = React.useMemo(() => new Map(state.tasks.map(task => [task.id, task])), [state.tasks])
   const currentMinutes = nowMinutes(now)
 
@@ -224,17 +228,19 @@ export function CalendarPanel({ t, week }) {
                     'aria-hidden': 'true',
                   })
                 : null,
-              layoutFor(day).map(entry =>
-                React.createElement(EventBlock, {
-                  key: entry.event.id,
+              layoutFor(day).map(entry => {
+                const segment = entry.event
+                return React.createElement(EventBlock, {
+                  key: `${segment.event.id}-${day}`,
                   t,
-                  event: entry.event,
+                  event: segment.event,
+                  segment,
                   hourHeight,
                   column: entry.column,
                   columns: entry.columns,
-                  linked: Boolean(entry.event.taskId && taskById.has(entry.event.taskId)),
-                }),
-              ),
+                  linked: Boolean(segment.event.taskId && taskById.has(segment.event.taskId)),
+                })
+              }),
             ),
           ),
         ),
@@ -244,12 +250,14 @@ export function CalendarPanel({ t, week }) {
 }
 
 function initialEventDraft(editing, prefill = {}) {
+  const date = editing?.date || prefill.date || todayKey()
   const start = editing ? editing.start : Number.isFinite(prefill.start) ? prefill.start : 9 * 60
   const end = editing ? editing.end : Number.isFinite(prefill.end) ? prefill.end : start + 60
   return {
     title: editing?.title || '',
     note: editing?.note || '',
-    date: editing?.date || prefill.date || todayKey(),
+    date,
+    endDate: editing?.endDate || prefill.endDate || date,
     start: formatClock(start),
     end: formatClock(Math.min(end, 1439)),
   }
@@ -264,6 +272,7 @@ export function EventDialog({ t, spaceOptions = [], activeSpaceId }) {
   const [title, setTitle] = React.useState(draft.title)
   const [note, setNote] = React.useState(draft.note)
   const [date, setDate] = React.useState(draft.date)
+  const [endDate, setEndDate] = React.useState(draft.endDate)
   const [start, setStart] = React.useState(draft.start)
   const [end, setEnd] = React.useState(draft.end)
   const [createTask, setCreateTask] = React.useState(false)
@@ -303,12 +312,12 @@ export function EventDialog({ t, spaceOptions = [], activeSpaceId }) {
     }
     const startMinute = parseClock(start)
     const endMinute = parseClock(end)
-    if (startMinute === null || endMinute === null) {
-      setError(t('End time must be after start time.'))
+    if (!date || !endDate || startMinute === null || endMinute === null) {
+      setError(t('End must be after start.'))
       return
     }
-    if (endMinute <= startMinute) {
-      setError(t('End time must be after start time.'))
+    if (endDate < date || (endDate === date && endMinute <= startMinute)) {
+      setError(t('End must be after start.'))
       return
     }
     if (createTask && !editing && !spaceId) {
@@ -317,7 +326,7 @@ export function EventDialog({ t, spaceOptions = [], activeSpaceId }) {
     }
     setError('')
     setBusy(true)
-    const payload = { title, note, date, start: startMinute, end: endMinute }
+    const payload = { title, note, date, endDate, start: startMinute, end: endMinute }
     const result = editing
       ? await actions.updateEvent(editing.id, payload)
       : await actions.addEvent(createTask ? { ...payload, createTask: true, spaceId } : payload)
@@ -410,15 +419,30 @@ export function EventDialog({ t, spaceOptions = [], activeSpaceId }) {
         }),
       ),
       React.createElement(
-        'label',
-        { className: 'tb-field' },
-        React.createElement('span', null, t('Date')),
-        React.createElement('input', {
-          type: 'date',
-          value: date,
-          required: true,
-          onChange: changeEvent => setDate(changeEvent.target.value),
-        }),
+        'div',
+        { className: 'tb-field-row' },
+        React.createElement(
+          'label',
+          { className: 'tb-field' },
+          React.createElement('span', null, t('Date')),
+          React.createElement('input', {
+            type: 'date',
+            value: date,
+            required: true,
+            onChange: changeEvent => setDate(changeEvent.target.value),
+          }),
+        ),
+        React.createElement(
+          'label',
+          { className: 'tb-field' },
+          React.createElement('span', null, t('End date')),
+          React.createElement('input', {
+            type: 'date',
+            value: endDate,
+            required: true,
+            onChange: changeEvent => setEndDate(changeEvent.target.value),
+          }),
+        ),
       ),
       React.createElement(
         'div',

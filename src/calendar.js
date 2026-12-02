@@ -1,5 +1,5 @@
-// 日历日程：本地墙钟「日期 + 当天分钟数」，纯函数，可被 Node 直接单测。
-// 日程同一天内结束（end ≤ 1440），跨天留到以后；taskId 只由关联操作写入。
+// 日历日程：本地墙钟「开始日期 + 当天分钟数 + 结束日期」，纯函数，可被 Node 直接单测。
+// 支持跨天：endDate 默认等于 date；同一天内结束时间必须晚于开始时间，跨天时 end 可为 0（午夜）。
 export const EVENT_TITLE_MAX = 200
 export const EVENT_NOTE_MAX = 20000
 const DATE_MIN_YEAR = 2000
@@ -44,14 +44,18 @@ export function readEventInput(input) {
   if (!title) return { ok: false, error: '日程标题不能为空' }
   const date = normalizeDate(input?.date)
   if (!date) return { ok: false, error: '日程日期无效，需要 YYYY-MM-DD' }
+  const rawEndDate = input?.endDate
+  const endDate = normalizeDate(rawEndDate === undefined || rawEndDate === '' ? date : rawEndDate)
+  if (!endDate) return { ok: false, error: '结束日期无效，需要 YYYY-MM-DD' }
+  if (endDate < date) return { ok: false, error: '结束日期不能早于开始日期' }
   const start = normalizeMinute(input?.start, 0, 1439)
   if (start === null) return { ok: false, error: '开始时间无效' }
-  const end = normalizeMinute(input?.end, 1, 1440)
+  const end = normalizeMinute(input?.end, 0, 1440)
   if (end === null) return { ok: false, error: '结束时间无效' }
-  if (start >= end) return { ok: false, error: '结束时间要晚于开始时间' }
+  if (endDate === date && start >= end) return { ok: false, error: '结束时间要晚于开始时间' }
   const overflow = eventNoteOverflow(input?.note)
   if (overflow) return { ok: false, error: overflow }
-  return { ok: true, value: { title, note: text(input?.note, EVENT_NOTE_MAX), date, start, end } }
+  return { ok: true, value: { title, note: text(input?.note, EVENT_NOTE_MAX), date, endDate, start, end } }
 }
 
 /**

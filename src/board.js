@@ -11,7 +11,7 @@ export const DEFAULT_SPACE_ID = 'default'
 const DEFAULT_SPACE_NAMES = ['默认空间', 'default space']
 const WEEKDAY_SET = new Set(WEEKDAYS)
 const AUTOMATION_FREQUENCIES = new Set(['hourly', 'daily', 'weekly', 'custom'])
-const FILE_VERSION = 5
+const FILE_VERSION = 6
 export const EXECUTORS = new Set(['dsh', 'codex'])
 /** 卡片备注上限。超长在写入前报错，不做静默截断（见 docs/plans/2026-11-note-length.md）。 */
 export const NOTE_MAX = 20000

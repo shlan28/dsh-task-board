@@ -70,6 +70,51 @@ export function dayEvents(events, key) {
     )
 }
 
+/** 日程在结束日缺省 endDate 时按同日处理。 */
+export function eventEndDate(event) {
+  return typeof event?.endDate === 'string' && event.endDate ? event.endDate : event?.date || ''
+}
+
+/** 这条日程是否覆盖某一天（跨天日程会覆盖中间几天）；用于周计数与切段。 */
+export function eventOnDay(event, day) {
+  if (!event || typeof event.date !== 'string' || typeof day !== 'string') return false
+  const start = Number(event.start)
+  const end = Number(event.end)
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return false
+  const endDate = eventEndDate(event)
+  if (!endDate || event.date > day || endDate < day) return false
+  const segmentStart = event.date === day ? start : 0
+  const segmentEnd = endDate === day ? end : 1440
+  return segmentEnd > segmentStart
+}
+
+/**
+ * 把覆盖某一天的日程切成当天可见的片段：
+ * start/end 是 0–1440 的当天分钟，continuedBefore/After 表示跨天继续。
+ * 返回项仍带原 event，供打开详情与关联任务使用。
+ */
+export function daySegments(events, day) {
+  if (!Array.isArray(events)) return []
+  const segments = []
+  for (const event of events) {
+    if (!eventOnDay(event, day)) continue
+    const endDate = eventEndDate(event)
+    segments.push({
+      event,
+      start: event.date === day ? Number(event.start) : 0,
+      end: endDate === day ? Number(event.end) : 1440,
+      continuedBefore: event.date < day,
+      continuedAfter: endDate > day,
+    })
+  }
+  return segments.sort(
+    (a, b) =>
+      a.start - b.start ||
+      a.end - b.end ||
+      (Number(a.event.createdAt) || 0) - (Number(b.event.createdAt) || 0),
+  )
+}
+
 /**
  * 把一天里重叠的日程分列：先按开始时间聚成重叠组，组内贪心分配列号。
  * 返回 [{ event, column, columns }]，column/columns 用于算左边距和宽度。
