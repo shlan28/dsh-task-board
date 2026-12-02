@@ -5,6 +5,7 @@
 | 路径 | 作用 |
 |---|---|
 | `src/host.js` | Host 半片：`/task-board/*` 接口、会话派发、定时任务对接、`task_board` 工具、提示词段落 |
+| `src/media.js` | 说明图片：字节嗅探、落盘、按名读回、引用提取与孤儿清理（可单测） |
 | `src/board.js` | 看板数据层：任务折叠、进度与结果、自动化配置、执行者字段、持久化（纯 JSON，可单测） |
 | `src/codex.js` | Codex 运行时：本机检测、`agent.json` 配置、ACP 运行队列、事件折叠 |
 | `src/acp.js` | ACP stdio 客户端（零依赖 NDJSON JSON-RPC） |
@@ -117,8 +118,24 @@ Host 半片通过 `ctx.get(...)` 可选依赖宿主服务：`sessionController`�
 - 暂停/启用/改规则走 `schedule.edit`，取消自动化走 `schedule.edit` 删除任务；删卡会级联删除对应定时任务。
 - 「已完成」对自动化卡是**停表**而不是终点：手动拖进「已完成」会暂停对应定时任务，拖出时自动恢复（`syncAutomationByColumn`）。否则下一轮到点会把卡从「已完成」拽回「进行中」，跑完落到「待验收」，看起来像自己复活。
 
+## 说明插图
+
+- 存储：图片按字节存到 `$DSH_HOME/task-board/images/img_<base36 时间><随机>.png|jpg|gif|webp`（权限 `600`），
+  说明文本里只留 Markdown 标记 `![alt](/task-board/image/<name>)`，`board.json` 不存二进制。
+- 接口：`POST /task-board/image` 收原始字节（不信任请求类型，用文件头判断 PNG / JPEG / GIF / WebP，
+  拒绝 SVG；单张上限 8 MB，超过 413），返回 `{ url, name, mime, bytes }`；`GET/HEAD /task-board/image/<name>`
+  流式返回，带 `nosniff` 与长缓存头。
+- 鉴权与跨站：图片路由和其他接口一样先过 `connection.requestRejection`（浏览器 cookie），上传另外检查
+  `sec-fetch-site`；文件名只接受插件生成的格式，挡目录穿越。
+- 渲染：`client/note.js` 切分说明为文本段与图片段，只认插件自己的 `/task-board/image/img_*` 地址（外链保持纯文本，
+  避免跟踪像素与注入面）；`NoteBody` 按段渲染，卡片列表和搜索用 alt 文本预览。
+- 编辑：`NoteField` 复用同一个文本域，支持文件选择、剪贴板粘贴和拖放，上传完成后把标记插到光标处；新建表单和
+  详情共用。
+- 清理：删卡和「清空已完成」后扫描剩余卡片说明，删除超过 10 分钟仍无人引用的图片；上传后放弃建卡会留下孤儿文件。
+
 ## 数据与持久化
 
 - 卡片与空间：`$DSH_HOME/task-board/board.json`（`version: 4`，含 `spaces`、`activeSpaceId`、`tasks[].spaceId`、`spaces[].queue`），`Board` 类在内存里维护，`touch()` 攒 250ms 后原子写（临时文件 + rename）；卡片里的工作区字段和 `automation.targetPath` 一起持久化，旧文件缺这些字段按空处理。
+- 说明图片：`$DSH_HOME/task-board/images/`，文件名与说明里的 `/task-board/image/...` 一一对应，不进 `board.json`。
 - 自动化规则：`$DSH_HOME/storages/schedule.json`，属于 DSH 定时任务服务。
 - 工作区列表不落盘：每次 `/task-board/state` 从 `workspaceRegistry.list()` 现读，客户端把 `workspacesRevision` 算进刷新指纹。

@@ -44,6 +44,8 @@ import {
   useBoardState,
 } from './store.js'
 import { IconButton, Modal, ProgressDots, StatusPill, Toast } from './ui.jsx'
+import { notePreview } from './note.js'
+import { NoteBody, NoteField } from './note.jsx'
 
 const COLUMN_META = {
   todo: { key: 'Todo', accent: '#8ea6f4' },
@@ -529,7 +531,7 @@ function Card({ task, t }) {
         'div',
         { className: 'tb-done-line' },
         React.createElement('span', { className: 'tb-done-dot', 'aria-hidden': 'true' }),
-        React.createElement('h3', { className: 'tb-card-title', title: task.note || task.title }, task.title),
+        React.createElement('h3', { className: 'tb-card-title', title: task.note ? notePreview(task.note, t('Image')) : task.title }, task.title),
       ),
       React.createElement(
         'div',
@@ -584,7 +586,7 @@ function Card({ task, t }) {
           : null,
     ),
     React.createElement('h3', { className: 'tb-card-title' }, task.title),
-    task.note ? React.createElement('p', { className: 'tb-card-note' }, task.note) : null,
+    task.note ? React.createElement('p', { className: 'tb-card-note' }, notePreview(task.note, t('Image'))) : null,
     running
       ? React.createElement(
           'div',
@@ -1005,15 +1007,16 @@ function AddDialog({ t, defaultColumn, tags, workspaces, spaceId }) {
       }),
     ),
     React.createElement(
-      'label',
-      { className: 'tb-field' },
+      'div',
+      { className: 'tb-field tb-note-field' },
       React.createElement('span', null, t('Notes')),
-      React.createElement('textarea', {
-        rows: 3,
+      React.createElement(NoteField, {
         value: note,
-        maxLength: 20000, // 与 host 侧 NOTE_MAX 保持一致
+        onChange: setNote,
+        t,
+        rows: 3,
         placeholder: t('Any details, links, or acceptance criteria.'),
-        onChange: event => setNote(event.target.value),
+        ariaLabel: t('Notes'),
       }),
     ),
     React.createElement(
@@ -1496,14 +1499,14 @@ function DetailSheet({ task, t, workspaces }) {
               React.createElement(
                 'div',
                 { className: 'tb-field tb-note-field' },
-                React.createElement('textarea', {
-                  rows: 6,
+                React.createElement(NoteField, {
                   value: noteDraft,
-                  maxLength: 20000, // 与 host 侧 NOTE_MAX 保持一致
+                  onChange: setNoteDraft,
+                  t,
+                  rows: 6,
                   autoFocus: true,
-                  'aria-label': t('Description'),
                   placeholder: t('Any details, links, or acceptance criteria.'),
-                  onChange: event => setNoteDraft(event.target.value),
+                  ariaLabel: t('Description'),
                 }),
               ),
               React.createElement(
@@ -1521,7 +1524,7 @@ function DetailSheet({ task, t, workspaces }) {
               React.Fragment,
               null,
               task.note
-                ? React.createElement('div', { className: 'tb-prose tb-prose-note' }, task.note)
+                ? React.createElement(NoteBody, { text: task.note, t, className: 'tb-prose-note' })
                 : React.createElement('p', { className: 'tb-muted' }, t('No description yet.')),
               React.createElement(
                 'div',
@@ -1806,7 +1809,7 @@ export function BoardPanel() {
     if (state.filter === 'review' && task.column !== 'review') return false
     if (task.column === 'done' && !doneInRange(task, state.doneRange)) return false
     if (!query) return true
-    return [task.title, task.note, task.tag, task.workspaceTitle].some(value => String(value || '').toLowerCase().includes(query))
+    return [task.title, task.note ? notePreview(task.note) : '', task.tag, task.workspaceTitle].some(value => String(value || '').toLowerCase().includes(query))
   })
 
   const hasNonDone = spaceTasks.some(task => task.column !== 'done')

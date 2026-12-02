@@ -459,6 +459,33 @@
 .tb-prose-note { max-height: 320px; overflow: auto; padding-right: 4px; }
 /* 详情里改说明：多行文本域给足高度，长说明不至于只露三行 */
 .tb-note-field textarea { min-height: 132px; font-size: 12.5px; line-height: 20px; }
+/* 新建表单里的说明保持紧凑，不用详情那样的高编辑区 */
+.tb-form .tb-note-field textarea { min-height: 76px; }
+/* 说明插图：工具条在文本域上方，拖放时高亮整块编辑区 */
+.tb-note-editor { display: flex; flex-direction: column; gap: 7px; border-radius: 10px; }
+.tb-note-editor.is-dragging { outline: 2px dashed color-mix(in srgb, var(--tb-brand) 55%, transparent); outline-offset: 4px; }
+.tb-note-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tb-note-tools .tb-btn { height: 28px; padding: 0 9px; font-size: 11.5px; }
+.tb-note-tools .tb-hint { flex: 1; min-width: 0; }
+.tb-note-thumbs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tb-note-thumbs a {
+  display: block;
+  width: 68px;
+  height: 50px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--tb-line);
+  background: color-mix(in srgb, var(--tb-surface) 66%, transparent);
+}
+.tb-note-thumbs img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tb-note-figure { display: block; width: fit-content; max-width: 100%; margin: 8px 0; }
+.tb-note-figure img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 10px;
+  border: 1px solid var(--tb-line);
+}
 .tb-result {
   padding: 11px 12px;
   max-height: 300px;

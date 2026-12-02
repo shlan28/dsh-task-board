@@ -60,6 +60,17 @@ async function request(path, init) {
   return data
 }
 
+/** 说明图片上限，和 src/media.js 的 IMAGE_MAX_BYTES 保持一致。 */
+export const IMAGE_MAX_BYTES = 8 * 1024 * 1024
+
+/** 上传一张说明图片：原始字节 POST，返回 { url, name, mime, bytes }。 */
+export async function uploadImage(file) {
+  const response = await fetch(BASE + '/image', { method: 'POST', cache: 'no-store', body: file })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok || !data?.url) throw new Error(data?.error || `HTTP ${response.status}`)
+  return data
+}
+
 export function notify(text, { error = false } = {}) {
   setState({ toast: { text, error, key: Date.now() } })
 }

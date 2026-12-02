@@ -69,6 +69,10 @@ export const IconAgent = props => React.createElement(Svg, props,
   React.createElement('circle', { cx: 9.2, cy: 13.2, r: 1.2, fill: 'currentColor', stroke: 'none' }),
   React.createElement('circle', { cx: 14.8, cy: 13.2, r: 1.2, fill: 'currentColor', stroke: 'none' }),
   React.createElement('path', { d: 'M9.6 16.1h4.8' }))
+export const IconImage = props => React.createElement(Svg, props,
+  React.createElement('rect', { x: 3.5, y: 4.5, width: 17, height: 15, rx: 3.2 }),
+  React.createElement('circle', { cx: 8.8, cy: 9.8, r: 1.5 }),
+  React.createElement('path', { d: 'M5 17.2l4.6-4.4 3.1 2.9 2.5-2.2 3.8 3.5' }))
 
 export function IconKanban({ size = 22, active = false }) {
   return React.createElement(

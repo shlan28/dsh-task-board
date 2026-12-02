@@ -1,9 +1,11 @@
 // 任务看板 host 半片：/task-board/* 接口、会话派发、进度折叠与 task_board 工具。
+import { createReadStream } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
 import { Board, COLUMNS, DEFAULT_SPACE_ID, EXECUTORS, normalizeClock, noteOverflow } from './board.js'
 import { CodexAgent } from './codex.js'
+import { IMAGE_MAX_BYTES, pruneImages, readImage, saveImageBuffer } from './media.js'
 import { RruleError, nextOccurrence } from './rrule.js'
 
 const MAX_JSON = 1_000_000
@@ -37,6 +39,67 @@ async function readJson(req) {
   } catch {
     throw Object.assign(new Error('请求不是有效的 JSON'), { status: 400 })
   }
+}
+
+/** 读原始字节（图片上传用），超过 limit 时拒绝而不是截断。 */
+async function readBuffer(req, limit) {
+  const chunks = []
+  let size = 0
+  for await (const chunk of req) {
+    size += chunk.length
+    if (size > limit) {
+      throw Object.assign(new Error(`图片最大 ${Math.round(limit / 1024 / 1024)} MB`), { status: 413 })
+    }
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks)
+}
+
+/**
+ * /task-board/image 的两个接口：POST 上传原始字节，GET/HEAD 按文件名读回。
+ * 返回 true 表示这个请求已经被图片路由处理掉，交给调用方提前结束。
+ */
+export async function handleImage(root, req, res, route) {
+  if (route === '/image' && req.method === 'POST') {
+    // 上传是写操作，和面板其他写接口一样拒绝跨站请求。
+    const site = req.headers['sec-fetch-site']
+    if (site && site !== 'same-origin' && site !== 'none') {
+      json(res, 403, { error: '拒绝跨站请求' })
+      return true
+    }
+    const buffer = await readBuffer(req, IMAGE_MAX_BYTES)
+    const saved = await saveImageBuffer(root, buffer)
+    json(res, 200, { ok: true, ...saved })
+    return true
+  }
+  if ((req.method === 'GET' || req.method === 'HEAD') && route.startsWith('/image/')) {
+    let name = ''
+    try {
+      name = decodeURIComponent(route.slice('/image/'.length))
+    } catch {
+      name = ''
+    }
+    const image = await readImage(root, name)
+    if (!image) {
+      json(res, 404, { error: '图片不存在' })
+      return true
+    }
+    res.statusCode = 200
+    res.setHeader('content-type', image.mime)
+    res.setHeader('content-length', String(image.size))
+    // 文件名带随机段、内容不会变，可以长时间缓存；图片来自本机会话，按私有缓存处理。
+    res.setHeader('cache-control', 'private, max-age=31536000, immutable')
+    res.setHeader('x-content-type-options', 'nosniff')
+    if (req.method === 'HEAD') {
+      res.end()
+      return true
+    }
+    const stream = createReadStream(image.file)
+    stream.on('error', () => res.destroy?.())
+    stream.pipe(res)
+    return true
+  }
+  return false
 }
 
 function rejectionOf(ctx, req) {
@@ -923,6 +986,7 @@ export function apply(ctx) {
             }
             const url = new URL(req.url, 'http://task-board.local')
             const route = url.pathname.slice(PANEL_PATH.length) || '/'
+            if (await handleImage(boardRoot, req, res, route)) return
             if (route === '/state' && req.method === 'GET') {
               await ready
               json(res, 200, await snapshot())
@@ -1031,6 +1095,7 @@ export function apply(ctx) {
         }
         board.remove(id)
         await board.flushNow()
+        await pruneImages(boardRoot, board.tasks.map(entry => entry.note))
         void queueTick()
         return { ok: true, state: await snapshot() }
       }
@@ -1046,6 +1111,7 @@ export function apply(ctx) {
         if (!space) return fail('空间不存在')
         const removed = board.clearDone(space.id)
         await board.flushNow()
+        await pruneImages(boardRoot, board.tasks.map(entry => entry.note))
         return { ok: true, removed, state: await snapshot() }
       }
       case 'addSpace': {
