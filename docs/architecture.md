@@ -71,11 +71,11 @@ Host 半片通过 `ctx.get(...)` 可选依赖宿主服务：`sessionController`�
 
 ## 日历与周视图
 
-- 数据：`board.json` v5 新增 `events`，一条日程为 `title` / `note` / `date`（`YYYY-MM-DD`）/ `start` / `end`
-  （当天分钟，`start < end ≤ 1440`，同一天内结束）/ `taskId` / `createdAt` / `updatedAt`。日程是本地墙钟语义，
-  不存时间戳，周网格和校验都只做整数运算。
-- 迁移：v4 缺 `events` 按空数组补齐并升 v5；非法条目加载时丢弃，`taskId` 指向不存在任务的自动清空；
-  迁移/自愈都会 `touch()` 把文件落成 v5。
+- 数据：`board.json` v6 的 `events` 一条为 `title` / `note` / `date`（开始日期 `YYYY-MM-DD`）/ `endDate`
+  （结束日期，缺省等于 `date`）/ `start` / `end`（当天分钟；同日要求 `start < end`，跨天时结束日可为 00:00）/
+  `taskId` / `createdAt` / `updatedAt`。日程是本地墙钟语义，不存时间戳，周网格和校验都只做整数运算。
+- 迁移：v4/v5 缺 `events` 或 `endDate` 时补空/补开始日期并升 v6；非法条目加载时丢弃，`taskId` 指向不存在任务的自动清空；
+  迁移/自愈都会 `touch()` 把文件落成 v6。
 - 接口：`GET /task-board/state` 多返回 `events`；`POST /task-board/op` 新增 `addEvent`（可带 `createTask`）、
   `updateEvent`、`removeEvent`、`eventToTask`。说明上限沿用 20000 字，`taskId` 只由关联操作写入。
 - 关联：从日程建任务时把标题/说明复制成所选空间的「待办」（默认当前空间），再写回 `event.taskId`；一条日程只关联一个任务。
@@ -84,7 +84,8 @@ Host 半片通过 `ctx.get(...)` 可选依赖宿主服务：`sessionController`�
   页头 tab 用 `role="tablist"`，日历模式隐藏空间 / 排队 / 筛选 / 搜索 / 新建任务 / Codex 图标。
 - 周网格：周一起始、0–24 点；小时高度 `clamp(bodyHeight / 16, 38, 56)`，初始滚到 8:00，窗口变化按顶部
   时间锚回去；只画水平线（整点稍深、半点极淡），不画日列竖线、不给卡片外框；日列头居中并 sticky 在滚动容器
-  顶部，和正文共用同一列宽与滚动条，避免今天列上下阴影左右错位；重叠日程由 `layoutDay` 分组分列。
+  顶部，和正文共用同一列宽与滚动条，避免今天列上下阴影左右错位。跨天日程由 `daySegments` 按天切成片段后交给
+  `layoutDay` 分组分列：中间全天段居中显示「跨天」，结束日的片段内容贴底，重叠仍按当天可见区间计算。
 - 日程块：无描边、半透明底色 + 左侧 3px 色条；未关联显示「＋ 任务」，已关联显示「打开任务」；说明是纯文本，
   不接图片上传（避免把图片孤儿清理扩散到日历）。
 
@@ -155,7 +156,7 @@ Host 半片通过 `ctx.get(...)` 可选依赖宿主服务：`sessionController`�
 
 ## 数据与持久化
 
-- 卡片、空间与日程：`$DSH_HOME/task-board/board.json`（`version: 5`，含 `spaces`、`activeSpaceId`、`tasks[].spaceId`、`spaces[].queue`、`events`），`Board` 类在内存里维护，`touch()` 攒 250ms 后原子写（临时文件 + rename）；卡片里的工作区字段、`automation.targetPath` 和日程的 `taskId` 一起持久化，旧文件缺这些字段按空处理。
+- 卡片、空间与日程：`$DSH_HOME/task-board/board.json`（`version: 6`，含 `spaces`、`activeSpaceId`、`tasks[].spaceId`、`spaces[].queue`、`events[].endDate`），`Board` 类在内存里维护，`touch()` 攒 250ms 后原子写（临时文件 + rename）；卡片里的工作区字段、`automation.targetPath` 和日程的 `taskId` 一起持久化，旧文件缺这些字段按空处理。
 - 说明图片：`$DSH_HOME/task-board/images/`，文件名与说明里的 `/task-board/image/...` 一一对应，不进 `board.json`。
 - 自动化规则：`$DSH_HOME/storages/schedule.json`，属于 DSH 定时任务服务。
 - 工作区列表不落盘：每次 `/task-board/state` 从 `workspaceRegistry.list()` 现读，客户端把 `workspacesRevision` 算进刷新指纹。

@@ -1,6 +1,6 @@
 # 日历模式与周视图（规划）
 
-> 状态：已实施（2026-12-02）。数据层、四个 op、页头切换、周视图、日程 CRUD 与「转为任务」均已完成；实现结果与验证见文末。
+> 状态：已实施（2026-12-02）。数据层、四个 op、页头切换、周视图、日程 CRUD、「转为任务」与跨天日程均已完成；实现结果与验证见文末。
 
 ## 需求
 
@@ -9,6 +9,7 @@
 - 时间轴覆盖 **0:00–24:00**，每半小时一条分割线；默认能看到 **8:00–24:00**，向上滚动能看到 6:00–8:00 和 0:00–6:00。
 - 日程可以**单独创建**（只进日历），也可以**作为任务创建**。
 - 日历卡片（日程块）上带小图标按钮，可以把这条日程**创建为一个任务**（创建时必须选择空间）。
+- 支持**跨天日程**：开始/结束日期可以不同，周视图每天显示连续片段。
 
 ## 设计草图
 
@@ -46,7 +47,7 @@
 **非目标（本轮不做）**
 
 - 月视图 / 日视图 / 议程视图；拖动改时间、拖拽改时长、拖动换日。
-- 跨天日程、全天日程、重复日程、提醒 / 通知、订阅外部日历。
+- 全天日程、重复日程、提醒 / 通知、订阅外部日历。
 - 日程说明插图（v1 纯文本，理由见「设计取舍」）。
 - 多窗口共享视图偏好；日历的权限 / 共享 / 导出。
 - agent 侧的日历工具（如 `task_board` 扩展 `event*` 动作）。
@@ -60,9 +61,10 @@
 | `id` | string | `e_` 前缀，沿用 `newId('e')` 的生成规则 |
 | `title` | string | 必填，trim 后 ≤ 200 字，空标题拒绝 |
 | `note` | string | 纯文本，≤ `NOTE_MAX`（20000，复用 `noteOverflow`） |
-| `date` | string | 本地墙钟日期 `YYYY-MM-DD`，只接受真实存在的日期（2000–2100） |
-| `start` | number | 从当天 0 点起的分钟数，`0 ≤ start < end` |
-| `end` | number | 开区间，`start < end ≤ 1440`（同一天内结束；跨天留到以后） |
+| `date` | string | 开始日期，本地墙钟 `YYYY-MM-DD`，只接受真实存在的日期（2000–2100） |
+| `endDate` | string | 结束日期，缺省等于 `date`；不得早于 `date` |
+| `start` | number | 开始日从 0 点起的分钟数，`0 ≤ start ≤ 1439` |
+| `end` | number | 结束日从 0 点起的分钟数，`0 ≤ end ≤ 1440`；同日要求 `end > start`，跨天时结束日可写 00:00 |
 | `taskId` | string \| null | 由 Host 的关联操作写入；客户端请求不能直接改 |
 | `createdAt` / `updatedAt` | number | 毫秒时间戳，沿用现有约定 |
 
@@ -70,7 +72,7 @@
 
 ```json
 {
-  "version": 5,
+  "version": 6,
   "spaces": [{ "id": "default", "name": "", "order": 0, "queue": null }],
   "activeSpaceId": "default",
   "tasks": [],
@@ -80,6 +82,7 @@
       "title": "和设计对周会",
       "note": "带上竞品截图",
       "date": "2026-12-03",
+      "endDate": "2026-12-03",
       "start": 570,
       "end": 660,
       "taskId": "t_m3k2a91",
@@ -92,14 +95,14 @@
 
 **为什么用「日期 + 分钟」而不是时间戳**
 
-- 周历按本地墙钟排格，`date + start/end` 让渲染、吸附、越界校验都是纯整数运算，不涉及时区换算。
+- 周历按本地墙钟排格，`date/endDate + start/end` 让渲染、吸附、越界校验都是纯整数运算，不涉及时区换算。
 - 单测不依赖运行环境的时区（CI 在 UTC 也能跑）。
-- 代价是不支持跨天与「换个时区显示同一时刻」；个人周历 v1 不需要，后面真要跨天/同步再迁移到带偏移的 ISO 时间。
+- 跨天用单独的 `endDate` 表达，渲染时按天切段，不把「跨天」硬塞进当天分钟数；代价仍是不做「换个时区显示同一时刻」，个人周历暂不需要。
 
 **存储与迁移**
 
-- `FILE_VERSION` 4 → 5；`flush()` 的 JSON 增加 `events`。
-- `load()`：旧文件缺 `events` 按空数组补齐、`version` 不为 5 视为迁移，迁移后 `touch()` 落盘成 v5。
+- `FILE_VERSION` 4 → 5 → 6；`flush()` 的 JSON 增加 `events` 与 `events[].endDate`。
+- `load()`：旧文件缺 `events` 按空数组补齐、缺 `endDate` 回落到开始日期；`version` 不为 6 视为迁移，迁移后 `touch()` 落盘成 v6。
 - 加载时逐条 `normalizeEvent`，丢弃非法条目（记日志），id 去重；`taskId` 指向不存在任务的条目自动清空（自愈）。
 - 关联清理：删任务、清空已完成时，把指向这些任务的日程 `taskId` 置空；删日程不动任务。
 - 视图偏好不写进 `board.json`，见「设计取舍」。
@@ -114,8 +117,8 @@
 
 | op | 请求 | 成功返回 | 校验 / 错误 |
 |---|---|---|---|
-| `addEvent` | `{ title, note, date, start, end, createTask?, spaceId? }` | `{ ok, event, task?, state }` | 标题空、日期非法、`start`/`end` 越界或 `end ≤ start`、说明超长都拒绝 |
-| `updateEvent` | `{ id, title?, note?, date?, start?, end? }` | `{ ok, event, state }` | 只改给的字段；改完仍要满足时间与标题规则 |
+| `addEvent` | `{ title, note, date, endDate?, start, end, createTask?, spaceId? }` | `{ ok, event, task?, state }` | 标题空、日期非法、`endDate < date`、同日 `end ≤ start`、说明超长都拒绝 |
+| `updateEvent` | `{ id, title?, note?, date?, endDate?, start?, end? }` | `{ ok, event, state }` | 只改给的字段；改完仍要满足时间与标题规则 |
 | `removeEvent` | `{ id }` | `{ ok, state }` | 日程不存在报错；关联任务保留 |
 | `eventToTask` | `{ id, spaceId? }` | `{ ok, event, task, state }` | 已有 `taskId` 拒绝；目标空间必须是已有空间 |
 
@@ -125,16 +128,16 @@
 - 建任务成功后再写 `event.taskId`；失败则回滚刚建的日程/任务，返回错误，避免半截数据。
 - 「创建时同时建任务」走 `addEvent` 的 `createTask: true`，在同一 op 内完成，前端只发一次请求。
 
-错误文案统一中文（与现有 op 一致），例如「日程标题不能为空」「日程必须在本日 24:00 前结束」。
+错误文案统一中文（与现有 op 一致），例如「日程标题不能为空」「结束日期不能早于开始日期」「结束时间要晚于开始时间」。
 
 ## 客户端结构
 
 | 位置 | 改动 |
 |---|---|
 | `src/calendar.js`（新增） | `normalizeDate` / `normalizeMinute` / `normalizeEvent` / `eventTimeError`，纯函数、可被 Node 直接 import |
-| `src/board.js` | v5、`events` 字段与 CRUD、`linkEventTask` / `unlinkTaskEvents`、`list()`/`flush()` 带 events、加载迁移与自愈 |
+| `src/board.js` | v6、`events` 字段与 CRUD、`linkEventTask` / `unlinkTaskEvents`、`list()`/`flush()` 带 events、加载迁移与自愈 |
 | `src/host.js` | `operate` 新增 4 个 op、`addEvent` 的建任务分支、`remove`/`clearDone` 解绑、抽出 `createTask` helper |
-| `client/week.js`（新增） | 周起点、日期键加减、按周/天过滤、重叠分列、小时高度、分钟格式化、周范围文案，纯函数 |
+| `client/week.js`（新增） | 周起点、日期键加减、`eventOnDay` / `daySegments` 跨天切段、重叠分列、小时高度、分钟格式化、周范围文案，纯函数 |
 | `client/calendar.jsx`（新增） | `CalendarPanel`、周网格、日程块、`EventDialog`、删除确认 |
 | `client/app.jsx` | 页头 tab 与日历态页头、`BoardPanel` 分支、周锚点状态 |
 | `client/store.js` | 镜像 `events`、`view` 偏好、日程操作与弹窗打开函数 |
@@ -206,7 +209,8 @@
 ```text
 新建日程
 标题 [.....................]
-日期 [2026-12-03]  开始 [09:30]  结束 [10:30]
+日期 [2026-12-03]  结束日期 [2026-12-03]
+开始 [09:30]      结束 [10:30]
 说明 [纯文本，多行.........................]
 [x] 同时创建为任务（会加到当前空间「默认空间」的待办）
 [取消]                                [创建]
@@ -218,7 +222,7 @@
 关联任务：和设计对周会   [打开任务]        // 未关联时显示 [创建为任务]
 ```
 
-- 时间用 `input type="date"` / `type="time"`（`step=1800`）；结束时间 ≤ 开始时间时行内报错、禁止保存；跨到次日也按同一规则拒绝。
+- 日期和结束日期都用 `input type="date"`，时间用 `type="time"`（`step=1800`）；同日结束时间 ≤ 开始时间、或结束日期早于开始日期时行内报错、禁止保存；跨天允许结束日为 00:00。
 - 标题必填；说明纯文本，不接图片上传。
 - 保存成功用 Toast 反馈；失败沿用 `notify(..., { error: true })`。
 - Esc：编辑中先取消编辑，不在编辑态则关弹窗（沿用 `Modal` 语义）。
@@ -230,7 +234,7 @@
 - 创建成功后：
   - 弹窗/卡片显示「已关联任务」；
   - Toast「已创建任务」；
-  - 任务出现在**当前空间**的「待办」，标题、说明复制自日程；执行者默认 DSH，不带工作区与自动化；
+  - 任务出现在**所选空间**的「待办」，标题、说明复制自日程；执行者默认 DSH，不带工作区与自动化；
   - 点「打开任务」复用现有 `openDetail(taskId)` 抽屉。
 - 关联是**单向快照**：任务不随日程时间/标题变化；删日程任务保留；删任务日程保留并解除关联（显示回「＋ 任务」）。
 - 弹窗里用「空间」下拉选择目标空间，默认当前空间；提示文案跟着所选空间变化。建日程时勾选创建、以及已有日程补建，两条路径都会把 `spaceId` 传给 Host。
@@ -238,12 +242,13 @@
 ## 关键实现细节
 
 - **日期键**一律用 `YYYY-MM-DD` 字符串，`parseDateKey` 用本地中午构造 `Date` 再运算，避开夏令时边界；周起点固定周一（`getDay()` 0=周日换算成 6）。
-- **周过滤**：`weekDays(weekStart)` 得到 7 个键，按 `event.date` 取交集；同一天内按 `start` 排序。
+- **周过滤与切段**：`weekDays(weekStart)` 得到 7 个键；`eventOnDay` 判断跨天日程是否覆盖某天，`daySegments` 把可见区间裁到 0–1440 并带 `continuedBefore/After`；周计数按 event id 去重。
 - **今天判定**：用 `dateKey(new Date())` 与列键比较，不比较时间戳。
 - **时钟格式**：手写 `HH:MM`（24 小时制，与 0–24 点网格一致），不走 `Intl` 的 12 小时制。
 - **网格高度**：`hourHeightFor(bodyHeight)` 是纯函数（`clamp(bodyHeight / 16, 38, 56)`），网格总高 `24 * hourHeight`；事件 `top/height` 都以它为基准，滚动容器与事件共用同一个值，不在 CSS 里再写一份。
 - **周范围文案**：`Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' })`；跨年时带上年份；跨月时显示两端月份。
 - **事件更新节流**：store 的 2.5s 轮询已经靠 `revision` 短路，日程改动会自然 bump revision；不需要新增轮询。
+- **跨天样式**：中间全天段 `is-fullday` 内容垂直居中、结束日片段内容贴底，左右圆角在继续的方向压平；多天事件的「跨天」文案替代被裁切的起止时间。
 - **性能**：网格线用 `repeating-linear-gradient` 画，不渲染 48 个 DOM 行；7 列 × 少量事件足够轻。
 - **i18n**：所有新文案进 `client/i18n.js`（中英各一份），不写死中文。
 - **安全**：标题/说明按纯文本渲染；不新增路由、不收二进制；写接口继续走 `connection.requestRejection` 与 `sec-fetch-site` 校验。
@@ -252,9 +257,9 @@
 
 | 阶段 | 内容 | 验收 |
 |---|---|---|
-| P1 数据层 | `src/calendar.js`、`board.js` v5、4 个 op、解绑清理、`state.events`；单测 | `npm test`；旧 v4 文件迁移后 version=5、events=[]；悬空 `taskId` 自愈 |
+| P1 数据层 | `src/calendar.js`、`board.js` v6、4 个 op、解绑清理、`state.events`；单测 | `npm test`；旧 v4/v5 文件迁移后 version=6、events=[]/endDate 补齐；悬空 `taskId` 自愈 |
 | P2 日历壳 | 页头 tab、视图偏好、周锚点、周网格静态渲染、翻周/今天/滚动定位 | 宽屏/窄屏截图；切 tab 不丢看板筛选；刷新记住视图 |
-| P3 日程 CRUD | 新建/编辑/删除弹窗、点空白建、时间校验、Toast | 新建后刷新仍在；跨日/倒序时间被拒；删除二次确认 |
+| P3 日程 CRUD | 新建/编辑/删除弹窗、点空白建、时间校验、跨天日期、Toast | 新建后刷新仍在；倒序日期/同日倒序时间被拒；删除二次确认 |
 | P4 转任务 | 建时勾选、块上按钮、单向关联、删任务解绑 | 任务出现在当前空间待办；重复点击被拒；删任务后日程可再次创建 |
 | P5 收尾 | 当前时间线、重叠分列、空态、a11y、构建、文档（architecture/deploy/README/index）、发版 | `node scripts/build.mjs`、`node --check dist/client.js`、`npm test`；真实 GUI 复验后回填验证结果 |
 
@@ -266,14 +271,15 @@
 
 **实际结果**
 
-- `npm test`：83 项全过（新增 `test/calendar.test.mjs`、`test/board-calendar.test.mjs`、`test/week.test.mjs`）。
-- `node scripts/build.mjs`：`dist/client.js` 141.3 KB；`node --check dist/client.js` 通过。
-- `node scripts/dev/smoke-calendar.mjs`：`addEvent` / 同时建任务 / 局部更新 / 非法更新拒绝 / 重复转任务拒绝 / `eventToTask` / 删任务解绑 / 删日程，共 20 条断言全过；脚本已加入 `npm run smoke`。
+- `npm test`：89 项全过（新增日程/跨天/周历用例）。
+- `node scripts/build.mjs`：`dist/client.js` 144.7 KB；`node --check dist/client.js` 通过。
+- `node scripts/dev/smoke-calendar.mjs`：`addEvent` / 同时建任务 / 跨天日程 / 倒序日期拒绝 / 局部更新 / 非法更新拒绝 / 重复转任务拒绝 / `eventToTask` / 删任务解绑 / 删日程 / 指定空间，共 27 条断言全过；脚本已加入 `npm run smoke`。
 - 真实组件 + 假 Host 快照在 headless Chrome（CDP，1440×980）里验证：
   - 初始可见刻度为 08:00，8:00–24:00 一屏；翻到下一周后表头变 `12月7日 – 12月13日`，点「本周」回到本周；
   - 点周三 10:00 附近空白格，弹窗预填日期 2026-12-02 与 09:30–10:30（点线吸附到半点）；勾选「同时创建为任务」后出现空间提示；
   - 提交后弹窗关闭并出现「日程已创建」Toast；点日程块打开「编辑日程」并预填标题；Esc 关闭弹窗；
   - 编辑未关联日程时出现「空间」下拉（默认空间/研发空间），选研发空间后点「创建为任务」，请求体为 `{ op: 'eventToTask', id, spaceId: 's_research' }`；新建时勾选并选空间，`addEvent` 请求体带 `spaceId: 's_research'`；
+  - 跨天日程 `2026-12-01 18:00 → 12-03 10:00` 在周视图切成三段：开始日 18:00–24:00、中间全天（内容居中显示「跨天」）、结束日 0:00–10:00（内容贴底）；编辑弹窗预填 `2026/12/01`、`2026/12/03`、`18:00`、`10:00`；
   - 页面 console 无错误。
 - 配色改为日历专用固定 token，不再依赖宿主 token：浅色卡面 `#f7f9ff → #f2f5fd`、表头带 `#eef2fc`、网格线 `#e9eaf0` / `#f4f5fa`、事件蓝 `#dfe6fc` / 绿 `#d9ebed`、左色条 `#8ca4eb` / `#8ebeaf`；暗色在 `body[data-ds-dark-theme]` 下单独覆盖一套。
 - 不复用 `--dsw-alias-brand-primary`：实际 DSH 主题里它是中性墨色（`#0f1115` / `#f9fafb`），之前按 brand 混出来的淡蓝在真实面板里变成灰白；这也是第一版真机截图发灰的原因。固定 token 同时加了 96%/94% 的近不透明卡面并去掉 `backdrop-filter`，网格线不再被背景彩色光斑糊住。
@@ -282,30 +288,28 @@
 
 **单测（已入库）**
 
-**单测（入库）**
-
-- `test/calendar.test.mjs`：`normalizeEvent` 合法值、标题 trim/超长、说明超长、日期非法（含 2 月 30 日）、`start/end` 越界、`end ≤ start`、非 30 分钟倍数的值原样保留（UI 吸附、数据层不强制）。
-- `test/board-calendar.test.mjs`：add/update/remove 与落盘；`list()` 带 events；v4 迁移；悬空 `taskId` 自愈；`eventToTask` 建卡 + 关联 + 二次调用拒绝；删任务/清空完成解绑；`revision` 随日程变化。
-- `test/week.test.mjs`：周一/周日/跨月/跨年的周起点；`addDays`；7 天键；`dayEvents` 过滤与排序；`layoutDay` 无重叠/两段重叠/链式重叠/组间复位；`hourHeightFor` 的 38–56 夹取；`formatClock`。
+- `test/calendar.test.mjs`：`normalizeEvent` 合法值、标题 trim/超长、说明超长、日期非法（含 2 月 30 日）、`start/end` 越界、同日 `end ≤ start`、跨天 `endDate` 保留、跨天结束日 00:00、结束日期倒序拒绝。
+- `test/board-calendar.test.mjs`：add/update/remove 与落盘；跨天 `endDate` 持久化；`list()` 带 events；v4/v5 迁移（补 endDate、升 v6）；悬空 `taskId` 自愈；`eventToTask` 建卡 + 关联 + 二次调用拒绝；删任务/清空完成解绑；`revision` 随日程变化。
+- `test/week.test.mjs`：周一/周日/跨月/跨年的周起点；`addDays`；7 天键；`dayEvents` 过滤与排序；`eventOnDay` 跨天覆盖与边界；`daySegments` 开始日/中间全天/结束日切段与 00:00 边界；`layoutDay` 无重叠/两段重叠/链式重叠/组间复位；`hourHeightFor` 的 38–56 夹取；`formatClock`。
 
 **手工验收**
 
 1. 真实 GUI 里切到日历：默认滚到 8:00，向上能看 6–8、0–6；半小时线存在但不抢眼；今天列高亮。
 2. 视觉：卡片无外边框、无日列竖线、半透明底色不显死白；日列表头居中，且和正文有明显层次差。
-3. 点 9:30 空白 → 弹窗预填 9:30–10:30；改成 10:00–09:00 被拦；跨天被拦。
+3. 点 9:30 空白 → 弹窗预填 9:30–10:30；改成 10:00–09:00 被拦；把结束日期改到次日、结束时间 10:00 可以保存并在两天显示。
 4. 建一条「同时创建为任务」的日程：任务出现在当前空间待办；日程块显示任务标记；点「打开任务」打开详情。
 5. 删任务后刷新，日程回到「＋ 任务」；删日程后任务仍在。
 6. 翻上一周/下一周/今天；刷新页面仍在日历；切回看板恢复原筛选与空间。
 7. 窄屏 900px：页头堆叠，日历横向滚动，不发生重叠错位。
-8. 旧 `board.json`（v4）启动自动迁移；检查文件里 `version: 5` 且 `events: []`。
+8. 旧 `board.json`（v4/v5）启动自动迁移；检查文件里 `version: 6`、`events` 与 `endDate`。
 9. `npm test`、`npm run build`、`node --check dist/client.js` 全过；`dist/client.js` 一并提交。
 
 ## 设计取舍
 
 - **日历全局一份，不按空间隔离**：周历是个人时间视图，按空间切会变成「项目日历」，还要在日历页头再放一个空间下拉。v1 一份日历；从日程建任务时落在当前空间，弹窗里明确提示。若以后要按空间隔离，给 event 加 `spaceId` 并按当前空间过滤即可（迁移时全部归默认空间）。
-- **存 `board.json` 而不是新建 `calendar.json`**：一个 revision、一次原子写、客户端已有 `/state` 轮询直接复用；个人量级（几十到几百条）不会把文件撑大。代价是旧版本加载 v5 会按旧结构重写并丢掉 `events`——升级后不要降级，必要时先备份 `board.json`。
+- **存 `board.json` 而不是新建 `calendar.json`**：一个 revision、一次原子写、客户端已有 `/state` 轮询直接复用；个人量级（几十到几百条）不会把文件撑大。代价是旧版本加载 v6 会按旧结构重写并丢掉 `events` / `endDate`——升级后不要降级，必要时先备份 `board.json`。
 - **视图偏好放 localStorage**：它是界面偏好，不是看板数据；放 `board.json` 会让每次切 tab 都写盘 + bump revision。代价是不跨窗口同步，可接受。
-- **墙钟「日期 + 分钟」**：见「数据模型」。不接受跨天日程，是为了让周网格、校验和测试都简单；以后要跨天，改为 ISO + 偏移并保留迁移逻辑。
+- **墙钟「开始日期 + 结束日期 + 分钟」**：跨天用单独的 `endDate` 表达，渲染时按天切成片段；不引入时间戳/时区换算，保持校验和单测简单。代价是跨天日程在中间日没有精确的起止时间，只显示「跨天」，完整时间在弹窗里。
 - **半小时只是网格线，不是数据限制**：输入步进和点击创建按 30 分钟，数据层允许任意分钟（外部/未来来源不被强行改值）；保存时不静默吸附。
 - **单向关联、不双向同步**：日程 ↔ 任务互相引用足以表达来龙去脉；双向同步会引出「改哪边为准、删一边怎么办」的循环规则，v1 不做。文案里写清「任务不会随日程改动」。
 - **从日程建任务必须选空间**：日历是全局一份，任务仍属于某个空间，所以创建时在弹窗里选空间（默认当前空间），块上的按钮只做入口、不直接建卡，避免“建到哪个空间”不可见。
@@ -316,10 +320,10 @@
 
 ## 风险与兼容
 
-- **降级丢数据**：旧版插件读 v5 会按 v4 重写，`events` 消失。发版说明里提示升级前备份；不提供降级脚本。
+- **降级丢数据**：旧版插件读 v6 会按旧结构重写，`events` / `endDate` 消失。发版说明里提示升级前备份；不提供降级脚本。
 - **Host 改动需要重装 bundle**：动 `src/` 后本地 link 安装也要重新装卸一次才会加载新 Host 代码（见 README「开发」）。
 - **`/state` 体积**：日程说明上限沿用 20000 字，极端情况会让每次轮询变大；个人使用可接受，量级上来再按周区间取 events。
-- **时间语义**：墙钟模型不处理时区迁移/跨天；需求只要求周历同一天内的时间段，够用。
+- **时间语义**：墙钟模型不处理时区迁移；跨天用 `endDate` + 当天分钟表达，中间日只显示整天/跨天标记，不做精确的跨时区换算。
 - **窗口高度**：小时高度已按 16 小时自适应（38–56px 夹取）；极矮或极高窗口仍可能显示不满或略超出 8–24，滚动始终可用。
 - **视觉密度**：降噪后线条很淡，低亮度屏幕或强光环境下可能几乎看不见半小时线；实现时保留一点点对比（不要纯透明），验收时在明暗主题各截一次图。
 - **提醒能力**：日历不做通知；需要到点提醒时再对接 DSH 的 `schedule`。
@@ -329,7 +333,7 @@
 1. 日历**全局一份**，不按空间隔离；从日程建任务时用弹窗里的空间下拉选目标空间（默认当前空间）。
 2. 建日程时勾选「同时创建为任务」+ 已有日程块上的「＋ 任务」按钮，两条路径都已实现。
 3. 建出来的任务卡**不显示日程时间**；日程侧保留「打开任务」入口，单向关联。
-4. 跨天 / 全天 / 重复 / 提醒本轮**都不做**，先把单日周历跑顺。
+4. ~~跨天~~ 已实现（`endDate`）；全天 / 重复 / 提醒仍不做。
 5. 侧栏入口名保持「任务看板」，日历作为页头 tab。
 
 实现时的两个边界：日程说明保持纯文本（不接图片上传）；结束时间输入用 `type="time"`，上限 23:59，点 23:30 空白格默认建到 23:59（数据层仍允许 `end = 1440`，外部数据不会被改写）。
@@ -338,6 +342,6 @@
 
 - 月视图 / 日视图切换（`calendar` 模式内部再分 `week | month`）。
 - 拖动移动、拖拽拉伸改时长、拖到别的日期。
-- 跨天/全天日程、重复规则、提醒（可复用 `src/rrule.js` 与 `schedule` 服务）。
+- 全天日程、重复规则、提醒（可复用 `src/rrule.js` 与 `schedule` 服务）。
 - agent 工具扩展：`task_board` 之外加日历读写动作（`eventAdd` / `eventList` / `eventToTask`）。
 - 若事件量明显变大，再评估把 `events` 拆到独立文件并按周区间拉取。
