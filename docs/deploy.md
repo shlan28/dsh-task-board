@@ -75,10 +75,12 @@ node scripts/build.mjs
 
 | 数据 | 位置 | 说明 |
 |---|---|---|
-| 看板卡片与空间 | `$DSH_HOME/task-board/board.json` | 普通 JSON（`version: 4`，含 `spaces` / `activeSpaceId` / 空间 `queue` / 卡片 `spaceId` / `executor` / Codex 运行信息），插件自己读写；原子写入（临时文件 + rename）；旧格式会自动迁移 |
+| 看板卡片、空间与日程 | `$DSH_HOME/task-board/board.json` | 普通 JSON（`version: 5`，含 `spaces` / `activeSpaceId` / 空间 `queue` / 卡片 `spaceId` / `executor` / Codex 运行信息 / `events` 日程），插件自己读写；原子写入（临时文件 + rename）；旧格式会自动迁移 |
 | 说明里的图片 | `$DSH_HOME/task-board/images/` | 上传的 PNG / JPEG / GIF / WebP，权限 `600`；说明文本只记 `/task-board/image/...` 地址，删卡与清空已完成时清理不再被引用的文件 |
 | Codex 运行配置 | `$DSH_HOME/task-board/agent.json` | 代码路径、适配器命令、默认模型、运行权限、自动确认；不存密钥，权限 `600` |
 | DSH 卡自动化规则 | `$DSH_HOME/storages/schedule.json` | 由 DSH 内置定时任务服务持有，卡片里只存任务 id、规则和预留会话 |
 | Codex 卡自动化规则 | `$DSH_HOME/task-board/board.json` | 存在卡片的 `automation` 里（`engine: board`），由插件按 `nextAt` 触发 |
+
+> 升级说明：v4 的 `board.json` 会自动迁移到 v5（补 `events: []`）。迁移后不要降级到读 v4 的旧版本——旧版会按 v4 重写并丢掉日程；确实要降级时先备份 `board.json`。
 
 插件不写会话日志、不改 profile 配置。

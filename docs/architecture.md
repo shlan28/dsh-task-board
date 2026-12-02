@@ -7,10 +7,11 @@
 | `src/host.js` | Host 半片：`/task-board/*` 接口、会话派发、定时任务对接、`task_board` 工具、提示词段落 |
 | `src/media.js` | 说明图片：字节嗅探、落盘、按名读回、引用提取与孤儿清理（可单测） |
 | `src/board.js` | 看板数据层：任务折叠、进度与结果、自动化配置、执行者字段、持久化（纯 JSON，可单测） |
+| `src/calendar.js` | 日程校验与加载归一：墙钟日期、当天分钟、标题/说明上限（纯函数，可单测） |
 | `src/codex.js` | Codex 运行时：本机检测、`agent.json` 配置、ACP 运行队列、事件折叠 |
 | `src/acp.js` | ACP stdio 客户端（零依赖 NDJSON JSON-RPC） |
 | `src/rrule.js` | 时区感知的 RRULE 求值（每小时 / 每天 / 每周），给 Codex 卡自动化算下一次执行 |
-| `client/` | 浏览器半片：侧栏入口、看板面板、弹窗、拖拽、样式、i18n |
+| `client/` | 浏览器半片：侧栏入口、看板面板、日历周视图、弹窗、拖拽、样式、i18n |
 | `dist/client.js` | 构建产物（esbuild 打包，`react` 由宿主提供），安装时直接使用 |
 | `cordis.patch.yml` | bundle patch，向 profile 插入 `task-board` 这一行 |
 | `locale/` | 插件在插件管理页里的标题与描述 |
@@ -67,6 +68,25 @@ Host 半片通过 `ctx.get(...)` 可选依赖宿主服务：`sessionController`�
 - 面板把拖拽经过的卡片分成上下两半，显示插入线，松手调用 `POST /task-board/op reorder`；
   目标在别的列时不拦截，事件继续交给整列的 `move`。
 - 空间队列拍快照时直接读取数组顺序，所以拖动排序会改变一键排队的执行顺序。
+
+## 日历与周视图
+
+- 数据：`board.json` v5 新增 `events`，一条日程为 `title` / `note` / `date`（`YYYY-MM-DD`）/ `start` / `end`
+  （当天分钟，`start < end ≤ 1440`，同一天内结束）/ `taskId` / `createdAt` / `updatedAt`。日程是本地墙钟语义，
+  不存时间戳，周网格和校验都只做整数运算。
+- 迁移：v4 缺 `events` 按空数组补齐并升 v5；非法条目加载时丢弃，`taskId` 指向不存在任务的自动清空；
+  迁移/自愈都会 `touch()` 把文件落成 v5。
+- 接口：`GET /task-board/state` 多返回 `events`；`POST /task-board/op` 新增 `addEvent`（可带 `createTask`）、
+  `updateEvent`、`removeEvent`、`eventToTask`。说明上限沿用 20000 字，`taskId` 只由关联操作写入。
+- 关联：从日程建任务时把标题/说明复制成当前空间的「待办」，再写回 `event.taskId`；一条日程只关联一个任务。
+  删任务（含「清空已完成」）时 `Board` 自动解绑，删日程不动任务；不做双向同步。
+- 客户端：视图偏好存 `localStorage`（`task-board:view`），不写 `board.json`；日历全局一份，不跟空间隔离。
+  页头 tab 用 `role="tablist"`，日历模式隐藏空间 / 排队 / 筛选 / 搜索 / 新建任务 / Codex 图标。
+- 周网格：周一起始、0–24 点；小时高度 `clamp(bodyHeight / 16, 38, 56)`，初始滚到 8:00，窗口变化按顶部
+  时间锚回去；只画水平线（整点稍深、半点极淡），不画日列竖线、不给卡片外框；日列头居中并用淡色表头带区分；
+  重叠日程由 `layoutDay` 分组分列。
+- 日程块：无描边、半透明底色 + 左侧 3px 色条；未关联显示「＋ 任务」，已关联显示「打开任务」；说明是纯文本，
+  不接图片上传（避免把图片孤儿清理扩散到日历）。
 
 ## 手动改状态
 
@@ -135,7 +155,7 @@ Host 半片通过 `ctx.get(...)` 可选依赖宿主服务：`sessionController`�
 
 ## 数据与持久化
 
-- 卡片与空间：`$DSH_HOME/task-board/board.json`（`version: 4`，含 `spaces`、`activeSpaceId`、`tasks[].spaceId`、`spaces[].queue`），`Board` 类在内存里维护，`touch()` 攒 250ms 后原子写（临时文件 + rename）；卡片里的工作区字段和 `automation.targetPath` 一起持久化，旧文件缺这些字段按空处理。
+- 卡片、空间与日程：`$DSH_HOME/task-board/board.json`（`version: 5`，含 `spaces`、`activeSpaceId`、`tasks[].spaceId`、`spaces[].queue`、`events`），`Board` 类在内存里维护，`touch()` 攒 250ms 后原子写（临时文件 + rename）；卡片里的工作区字段、`automation.targetPath` 和日程的 `taskId` 一起持久化，旧文件缺这些字段按空处理。
 - 说明图片：`$DSH_HOME/task-board/images/`，文件名与说明里的 `/task-board/image/...` 一一对应，不进 `board.json`。
 - 自动化规则：`$DSH_HOME/storages/schedule.json`，属于 DSH 定时任务服务。
 - 工作区列表不落盘：每次 `/task-board/state` 从 `workspaceRegistry.list()` 现读，客户端把 `workspacesRevision` 算进刷新指纹。

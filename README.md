@@ -13,6 +13,7 @@ DeepSeek Harness 的侧栏任务看板。任务卡可以派发到自己的会话
 - **四列看板**：待办、进行中、待验收、已完成。拖拽换列，卡片上有标签、进度条和执行阶段。
 - **标题不折叠**：卡片标题、已完成小卡标题、详情头区标题都按可用宽度换行，长标题完整显示，不再被截成一行或两行省略号。
 - **空间隔离**：可以新建多个空间，右上角下拉切换；每个空间只看得到自己的卡片，列计数、搜索筛选、清空已完成都按当前空间算。初始是「默认空间」，旧数据自动归入其中。
+- **日历周视图**：页头可以切换「任务看板 / 日历」。日历按周展示（周一到周日，0:00–24:00，默认停在 8:00，向上滚能看到凌晨），半小时只有很淡的分割线、不写时间文字；点空白时段新建日程，日程可以只进日历，也可以建时勾选「同时创建为任务」，或在已有日程块上点「＋ 任务」补建。今天的列和当前时间会高亮。
 - **拖动换列与排序**：卡片可以拖到别的列换状态；在同一列里拖到另一张卡的上半/下半，就能插到它前面/后面，拖到列尾空白处排到最后。顺序会保存，刷新后不变。
 - **空间一键排队**：空间下拉右侧的「按顺序执行待办」会把当前空间的待办卡按从上到下的顺序逐张执行；点击后先弹二次确认（防误点），确认后成功的卡自动验收进「已完成」，失败的卡留在「待验收」等处理，队列继续下一张。运行中显示进度，也可以停止后续派发。定时任务卡不进入队列。
 - **已完成精简视图**：已完成卡改成小卡（标题 + 完成时间/标签，标题长了就换行）；列头下可按「今天 / 最近 7 天 / 最近 30 天 / 全部」筛选，默认最近 7 天，历史记录不再铺满整列。
@@ -89,12 +90,13 @@ node scripts/build.mjs
 8. 想调整同一列里的上下顺序，把卡片拖到另一张卡的上半/下半即可；拖到列尾空白处排到最后。队列按你排好的待办顺序执行。
 9. 想一次跑完当前空间的待办，点空间下拉右侧的 ▶「按顺序执行待办」，在确认弹窗里核对卡片数后点「开始」：队列会串行派发，成功的卡自动进「已完成」，失败的留在「待验收」。运行中按钮显示进度，再点一下只停后续派发，正在跑的卡会跑完。
 10. 「已完成」列默认只看最近 7 天，列头下的下拉可以切今天 / 7 天 / 30 天 / 全部；「清空已完成」仍然清空当前空间的全部已完成卡。
+11. 页头的「日历」切到周视图：点空白时段建日程，勾选「同时创建为任务」会同时建一张当前空间的待办卡；已有日程块右下角的「＋ 任务」也能补建，关联后显示「打开任务」。
 
-`task_board` 工具的动作：`add`、`list`、`spaces`（列出空间）、`addSpace`（新建空间）、`update`、`move`、`run`（`here: true` 表示在当前会话执行，仅 DSH 卡）、`result`、`remove`、`agent`（查看 Codex 运行时状态）。`add` / `update` 接受 `executor: 'dsh' | 'codex'` 选择执行者。`add` 和 `update` 还接受 `automation`：`{ frequency: 'daily' | 'weekly' | 'hourly' | 'none', time: 'HH:MM', weekdays: ['MO', …], timeZone, active, rrule }`，以及 `workspace`：工作区 id、绝对路径或工作区标题（`''` 表示清除，缺省时停留在当前/默认目标）。`add`、`list` 接受 `space`：空间 id 或名称，缺省当前空间；`addSpace` 用 `name` 指定空间名。
+`task_board` 工具的动作：`add`、`list`、`spaces`（列出空间）、`addSpace`（新建空间）、`update`、`move`、`run`（`here: true` 表示在当前会话执行，仅 DSH 卡）、`result`、`remove`、`agent`（查看 Codex 运行时状态）。`add` / `update` 接受 `executor: 'dsh' | 'codex'` 选择执行者。`add` 和 `update` 还接受 `automation`：`{ frequency: 'daily' | 'weekly' | 'hourly' | 'none', time: 'HH:MM', weekdays: ['MO', …], timeZone, active, rrule }`，以及 `workspace`：工作区 id、绝对路径或工作区标题（`''` 表示清除，缺省时停留在当前/默认目标）。`add`、`list` 接受 `space`：空间 id 或名称，缺省当前空间；`addSpace` 用 `name` 指定空间名。日历日程目前只通过面板管理，`task_board` 工具仍只操作任务（日程的 agent 工具排后续）。
 
 ## 数据
 
-看板数据保存在 `$DSH_HOME/task-board/board.json`（`version: 4`），是普通 JSON：`spaces` 是空间列表（每个空间带自己的 `queue` 队列进度），`activeSpaceId` 是当前空间，卡片各自带 `spaceId`、`executor` 与 Codex 运行信息。Codex 运行参数在 `$DSH_HOME/task-board/agent.json`。说明里插入的图片存在 `$DSH_HOME/task-board/images/`，说明文本里只记 `/task-board/image/...` 地址，不把图片塞进 JSON；删卡与「清空已完成」后会清理不再被引用的图片。不写会话日志，不改 profile 配置。
+看板与日历数据保存在 `$DSH_HOME/task-board/board.json`（`version: 5`），是普通 JSON：`spaces` 是空间列表（每个空间带自己的 `queue` 队列进度），`activeSpaceId` 是当前空间，卡片各自带 `spaceId`、`executor` 与 Codex 运行信息，`events` 是全局日历日程（`date` + 当天 `start` / `end` 分钟 + 可选的 `taskId`）。视图偏好存在浏览器 `localStorage`，不写进 `board.json`。Codex 运行参数在 `$DSH_HOME/task-board/agent.json`。说明里插入的图片存在 `$DSH_HOME/task-board/images/`，说明文本里只记 `/task-board/image/...` 地址，不把图片塞进 JSON；删卡与「清空已完成」后会清理不再被引用的图片。不写会话日志，不改 profile 配置。
 
 自动化规则交给 DSH 自带的定时任务服务保存（`$DSH_HOME/storages/schedule.json`），卡片里只存任务 id、规则和预留会话。所以这张卡也会出现在 Harness 的「自动化任务」页面里；在那边停用或删除，看板卡片会显示为已暂停 / 没有后续执行。
 
