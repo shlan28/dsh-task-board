@@ -130,6 +130,12 @@ function workspaceLabel(workspace) {
   return workspace.title || baseName(workspace.path)
 }
 
+/** 卡片 chips 里的工作区名：用卡片保存的工作区标题/路径，不能拿卡片标题顶替。 */
+function taskWorkspaceLabel(task) {
+  if (!task) return ''
+  return task.workspaceTitle || baseName(task.workspacePath)
+}
+
 /** 空间展示名：默认空间没有存名字，按界面语言显示。 */
 function spaceName(space, t) {
   if (!space || space.id === DEFAULT_SPACE_ID) return t('Default space')
@@ -549,7 +555,7 @@ function Card({ task, t }) {
             'span',
             { className: 'tb-chip is-quiet', title: task.workspacePath },
             React.createElement(IconFolder, { size: 11 }),
-            workspaceLabel(task),
+            taskWorkspaceLabel(task),
           )
         : null,
       task.automation
