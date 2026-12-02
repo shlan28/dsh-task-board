@@ -226,6 +226,11 @@ export function openEventDialog(eventId) {
   setState({ dialog: { kind: 'event', eventId } })
 }
 
+/** 从日程建任务：只选空间的小弹窗，不打开日程编辑。 */
+export function openEventTaskDialog(eventId) {
+  setState({ dialog: { kind: 'event-task', eventId } })
+}
+
 export function openSpaceDialog() {
   setState({ dialog: { kind: 'space' } })
 }

@@ -6,6 +6,7 @@ import {
   notify,
   openDetail,
   openEventDialog,
+  openEventTaskDialog,
   openNewEventDialog,
   useBoardState,
 } from './store.js'
@@ -41,8 +42,7 @@ function EventBlock({ t, event, segment, hourHeight, column, columns, linked }) 
   const onAction = clickEvent => {
     clickEvent.stopPropagation()
     if (linked) openDetail(event.taskId)
-    // 新建任务要选空间，统一进编辑弹窗里选，不在卡片上直接建。
-    else openEventDialog(event.id)
+    else openEventTaskDialog(event.id)
   }
 
   return React.createElement(
@@ -83,12 +83,13 @@ function EventBlock({ t, event, segment, hourHeight, column, columns, linked }) 
       'button',
       {
         type: 'button',
-        className: `tb-cal-event-act ${linked ? 'is-task' : ''}`,
+        className: `tb-cal-event-act ${linked ? 'is-task' : 'is-text'}`,
         title: linked ? t('Open task') : t('Create task'),
         'aria-label': linked ? t('Open task') : t('Create task'),
         onClick: onAction,
       },
       React.createElement(linked ? IconExternal : IconPlus, { size: 10 }),
+      linked ? null : React.createElement('span', { className: 'tb-cal-event-act-label' }, t('Task')),
     ),
   )
 }
@@ -537,6 +538,82 @@ export function EventDialog({ t, spaceOptions = [], activeSpaceId }) {
           ),
       error ? React.createElement('p', { className: 'tb-error' }, error) : null,
       React.createElement('div', { className: 'tb-dialog-foot' }, footer),
+    ),
+  )
+}
+
+/** 从日程建任务：只选空间，不碰日程字段。 */
+export function EventTaskDialog({ t, eventId, spaceOptions = [], activeSpaceId }) {
+  const state = useBoardState()
+  const event = eventId ? state.events.find(entry => entry.id === eventId) : null
+  const [spaceId, setSpaceId] = React.useState(activeSpaceId || spaceOptions[0]?.id || '')
+  const [busy, setBusy] = React.useState(false)
+  const [error, setError] = React.useState('')
+
+  if (!event) {
+    return React.createElement(
+      Modal,
+      { title: t('Create task'), onClose: closeDialog, width: 420 },
+      React.createElement('p', { className: 'tb-hint' }, t('Event not found.')),
+    )
+  }
+
+  const selectedSpace = spaceOptions.find(entry => entry.id === spaceId) || spaceOptions[0] || null
+  const spaceLabel = selectedSpace?.label || t('Default space')
+  const endDate = event.endDate || event.date
+  const range = `${event.date} ${formatClock(event.start)} – ${endDate === event.date ? '' : `${endDate} `}${formatClock(event.end)}`
+
+  const submit = async formEvent => {
+    formEvent.preventDefault()
+    if (busy) return
+    if (!spaceId) {
+      setError(t('Choose a space for the task.'))
+      return
+    }
+    setError('')
+    setBusy(true)
+    const result = await actions.eventToTask(event.id, spaceId)
+    setBusy(false)
+    if (!result) return
+    closeDialog()
+    notify(t('Task created from event'))
+  }
+
+  return React.createElement(
+    Modal,
+    { title: t('Create task'), onClose: closeDialog, width: 440 },
+    React.createElement(
+      'form',
+      { className: 'tb-form', onSubmit: submit },
+      React.createElement(
+        'div',
+        { className: 'tb-event-task-summary' },
+        React.createElement('b', { className: 'tb-event-task-name' }, event.title),
+        React.createElement('span', { className: 'tb-hint' }, range),
+      ),
+      React.createElement(
+        'label',
+        { className: 'tb-field tb-event-space' },
+        React.createElement('span', null, t('Space')),
+        React.createElement(
+          'select',
+          { value: spaceId, disabled: busy, onChange: changeEvent => setSpaceId(changeEvent.target.value) },
+          spaceOptions.map(entry => React.createElement('option', { key: entry.id, value: entry.id }, entry.label)),
+        ),
+      ),
+      React.createElement('p', { className: 'tb-hint' }, t('The task is added to the todo column of {space}.', { space: spaceLabel })),
+      error ? React.createElement('p', { className: 'tb-error' }, error) : null,
+      React.createElement(
+        'div',
+        { className: 'tb-dialog-foot' },
+        React.createElement('button', { type: 'button', className: 'tb-btn', onClick: closeDialog }, t('Cancel')),
+        React.createElement('span', { className: 'tb-spacer' }),
+        React.createElement(
+          'button',
+          { type: 'submit', className: 'tb-btn is-primary', disabled: busy || !spaceId },
+          t('Create task'),
+        ),
+      ),
     ),
   )
 }

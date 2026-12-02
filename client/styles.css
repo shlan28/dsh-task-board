@@ -1159,12 +1159,23 @@ body[data-ds-dark-theme] .tb-cal {
   line-height: 0;
   box-shadow: 0 1px 2px rgba(30, 40, 90, .08);
 }
+.tb-cal-event-act.is-text {
+  display: inline-flex;
+  width: auto;
+  min-width: 34px;
+  padding: 0 5px;
+  gap: 2px;
+  font-size: 9px;
+  line-height: 18px;
+}
 .tb-cal-event-act:hover { filter: brightness(1.04); }
 .tb-cal-event-act.is-task { color: var(--tb-cal-action-ink-task); }
 .tb-cal-event.is-compact { padding: 3px 6px 3px 8px; }
 .tb-cal-event.is-compact .tb-cal-event-title { padding-right: 20px; font-size: 10px; line-height: 12px; }
 .tb-cal-event.is-compact .tb-cal-event-time { display: none; }
 .tb-cal-event.is-compact .tb-cal-event-act { right: 3px; bottom: 3px; width: 16px; height: 16px; }
+.tb-cal-event.is-compact .tb-cal-event-act.is-text { width: 16px; min-width: 0; padding: 0; }
+.tb-cal-event.is-compact .tb-cal-event-act-label { display: none; }
 
 /* 日程弹窗 */
 .tb-check { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--tb-ink); }
@@ -1185,6 +1196,16 @@ body[data-ds-dark-theme] .tb-cal {
 .tb-event-link .tb-btn { flex: none; height: 28px; padding: 0 9px; font-size: 11.5px; }
 .tb-event-task { display: flex; flex-direction: column; gap: 8px; }
 .tb-event-task .tb-field { max-width: 300px; }
+.tb-event-task-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tb-surface) 42%, transparent);
+  border: 1px dashed var(--tb-line);
+}
+.tb-event-task-name { font-size: 13px; line-height: 18px; font-weight: 600; overflow-wrap: anywhere; }
 
 /* 窄屏：日历内部横向滚动，时间槽仍在最左 */
 .tb-root.is-narrow .tb-cal-wrap { padding: 0 14px 16px; }

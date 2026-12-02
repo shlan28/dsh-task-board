@@ -2,7 +2,7 @@
 import React from 'react'
 import { formatDateTime, formatRelative, getClientContext, localeId, useT } from './i18n.js'
 import { doneInRange } from './done-range.js'
-import { CalendarPanel, EventDialog } from './calendar.jsx'
+import { CalendarPanel, EventDialog, EventTaskDialog } from './calendar.jsx'
 import { addDays, eventOnDay, formatWeekRange, todayKey, weekDays } from './week.js'
 import {
   IconAgent,
@@ -2023,6 +2023,15 @@ export function BoardPanel() {
       ? React.createElement(EventDialog, {
           key: state.dialog.eventId || `new-${state.dialog.prefill?.date || ''}-${state.dialog.prefill?.start ?? ''}`,
           t,
+          activeSpaceId,
+          spaceOptions: eventSpaces,
+        })
+      : null,
+    dialogKind === 'event-task' && state.dialog
+      ? React.createElement(EventTaskDialog, {
+          key: state.dialog.eventId,
+          t,
+          eventId: state.dialog.eventId,
           activeSpaceId,
           spaceOptions: eventSpaces,
         })
