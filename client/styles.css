@@ -972,7 +972,7 @@ body[data-ds-dark-theme] .tb-cal {
   --tb-cal-ink2: #a6abb8;
   --tb-cal-faint: #8b90a0;
   --tb-cal-line: #303543;
-  --tb-cal-line-soft: #282c37;
+  --tb-cal-line-soft: rgb(232 234 242 / 3%);
   --tb-cal-card: rgba(28, 31, 41, .96);
   --tb-cal-card2: rgba(23, 26, 34, .94);
   --tb-cal-head-bg: rgba(35, 40, 54, .98);
