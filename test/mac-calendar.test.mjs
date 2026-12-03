@@ -123,3 +123,49 @@ test('HTTP 入口拒绝跨站、错误方法和缺少 JSON 类型的请求', asy
     await rm(directory, { force: true, recursive: true })
   }
 })
+
+test('权限检查和明确授权使用不同的助手操作', async () => withBoard(async board => {
+  const calls = []
+  const transfer = createCalendarTransfer(board, async action => {
+    calls.push(action)
+    if (action === 'list') throw new Error('Calendar permission needed')
+    return { authorized: true }
+  })
+  await assert.rejects(transfer.list(), /permission needed/)
+  assert.deepEqual(calls, ['list'])
+  assert.deepEqual(await transfer.authorize(), { authorized: true })
+  assert.deepEqual(calls, ['list', 'authorize'])
+}))
+
+test('助手使用私有请求目录，批量异常退出后保留已回传结果', async () => {
+  const { createMacBridge } = await import('../src/mac-calendar.js')
+  const { access, mkdir, readFile, stat, writeFile } = await import('node:fs/promises')
+  const root = await mkdtemp(join(tmpdir(), 'dsh-calendar-bundle-test-'))
+  const bundle = join(root, 'Calendar.app')
+  const bin = join(bundle, 'Contents', 'MacOS')
+  let requestDir
+  try {
+    const absent = createMacBridge({ bundle, platform: 'darwin' })
+    await assert.rejects(absent('list'), /assistant is missing/)
+    await mkdir(bin, { recursive: true })
+    await writeFile(join(bin, 'task-board-calendar'), '')
+    const bridge = createMacBridge({
+      bundle, platform: 'darwin',
+      async launch(command, args) {
+        assert.equal(command, '/usr/bin/open')
+        assert.deepEqual(args.slice(0, 5), ['-n', '-W', '-a', bundle, '--args'])
+        requestDir = args[5]
+        assert.equal((await stat(requestDir)).mode & 0o777, 0o700)
+        const request = join(requestDir, 'request.json')
+        assert.equal((await stat(request)).mode & 0o777, 0o600)
+        assert.deepEqual(JSON.parse(await readFile(request, 'utf8')), { ids: ['one'], action: 'create' })
+        await writeFile(join(requestDir, 'response.json'), '{"batch":true}\n{"id":"first","eventId":"saved"}\n{"id":')
+        throw Object.assign(new Error('exited'), { killed: true })
+      },
+    })
+    assert.deepEqual(await bridge('create', { ids: ['one'] }), { results: [{ id: 'first', eventId: 'saved' }] })
+    await assert.rejects(access(requestDir), { code: 'ENOENT' })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
