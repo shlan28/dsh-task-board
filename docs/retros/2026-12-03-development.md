@@ -41,7 +41,7 @@
 - 复核：工作区仍无未提交文件；`npm run build` 重建后 `dist/client.js` 与提交版本一致（169.5 KB）；`npm test` 98 项全过；`npm run smoke` 的 Codex、自动化、队列、日历四组全过；`npm run build:mac-calendar -- --dev` 重新构建成功（160,554 字节）。
 - 其他项目：`default-workspace/` 下的 `codex-bridge`、`dsh-media-desk` 不是 git 仓库；`Documents/New project` 分支还没有提交；`Documents/GitHub/amagent_website` 今日无改动。因此今天没有别的项目在等提交。
 - 发布：按用户确认把版本从 `0.3.2` 提到 `0.4.0`（提交 `9cf0991`，tag `v0.4.0`）。`npm publish` 在 `prepublishOnly` 的 `build:mac-calendar --verify-release` 失败：`stapler validate` 报应用包没有公证票据。本机 `security find-identity -v -p codesigning` 只有 `Apple Development` 身份，缺 `Developer ID Application` 证书和 notary keychain profile，环境变量 `TASK_BOARD_MAC_SIGN_IDENTITY` / `TASK_BOARD_MAC_NOTARY_PROFILE` 也未配置。npm 上最新仍是 `0.3.2`，没有发布出去。
-- 结论：发布卡在签名与公证环境，不是代码问题。补齐后重跑 `npm publish`、`npm run sync-mirror`、代理推送 `main --follow-tags` 即可完成。
+- 结论：发布卡在签名与公证环境，不是代码问题。你决定先停在本地：`0.4.0` 的版本提交与 `v0.4.0` tag 保留在本地，等 Developer ID 与 notary 凭据就绪后再发布；npm 上最新仍是 `0.3.2`。补齐后重跑 `npm publish`、`npm run sync-mirror`、代理推送 `main --follow-tags` 即可完成。
 
 ## 待办
 
