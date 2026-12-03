@@ -25,7 +25,7 @@ import {
   weekdayLabel,
 } from './week.js'
 import { Modal } from './ui.jsx'
-import { IconExternal, IconPlus, IconTrash } from './icons.jsx'
+import { IconExternal, IconPlus, IconSearch, IconTrash } from './icons.jsx'
 
 const HOUR_START = 8
 /** 表头高度兜底值；正常情况下用实际 offsetHeight 计算可见网格高度。 */
@@ -634,11 +634,14 @@ function CalendarChoices({ t, options, selected, onSelect, single = false }) {
   const matches = options.filter(option => option.name.toLowerCase().includes(query.trim().toLowerCase()))
   return (
     <div className="tb-cal-form">
-      <input type="search" aria-label={t('Search calendars')} placeholder={t('Search calendars')}
-        value={query} onChange={event => setQuery(event.target.value)} />
+      <div className="tb-cal-search">
+        <IconSearch size={16} />
+        <input type="search" aria-label={t('Search calendars')} placeholder={t('Search calendars')}
+          value={query} onChange={event => setQuery(event.target.value)} />
+      </div>
       <div className="tb-cal-choices" role="group" aria-label={t('Calendars')}>
         {matches.map(({ id, name, hint }) => (
-          <label key={id}>
+          <label key={id} className={selected.has(id) ? 'is-selected' : undefined}>
             <input type={single ? 'radio' : 'checkbox'} name={group}
               checked={selected.has(id)} onChange={event => onSelect(id, event.target.checked)} />
             <span>{name}{repeated.get(name) > 1 && <small>{hint || id}</small>}</span>
@@ -670,8 +673,14 @@ export function CalendarFilterDialog({ t, events, filter }) {
     setCalendarFilter([...next])
   }
   return (
-    <Modal title={t('Show calendars')} onClose={closeDialog}
-      footer={<button type="button" className="tb-btn" onClick={() => setCalendarFilter(null)}>{t('Show all calendars')}</button>}>
+    <Modal title={t('Show calendars')} onClose={closeDialog} width={440}
+      footer={<div className="tb-cal-filter-footer">
+        <span className="tb-cal-selected-count">{t('{n} calendars selected', { n: options.filter(option => selected.has(option.id)).length })}</span>
+        <div className="tb-cal-footer-actions">
+          <button type="button" className="tb-btn" onClick={() => setCalendarFilter(null)}>{t('Show all calendars')}</button>
+          <button type="button" className="tb-primary" onClick={closeDialog}>{t('Done selecting')}</button>
+        </div>
+      </div>}>
       <CalendarChoices t={t} options={options} selected={selected} onSelect={change} />
     </Modal>
   )
@@ -695,17 +704,30 @@ export function MacCalendarDialog({ t, week }) {
   const [error, setError] = React.useState('')
   const [preview, setPreview] = React.useState(null)
   const [result, setResult] = React.useState(null)
+  const directionGroup = React.useId()
 
-  const load = React.useCallback(async () => {
+  const load = React.useCallback(async (authorize = false) => {
     setBusy(true)
     setError('')
+    if (authorize) {
+      const permission = await actions.macCalendarAuthorize()
+      if (!permission?.ok) {
+        setError(permission?.error || 'Calendar authorization request failed')
+        setBusy(false)
+        return
+      }
+    }
     const response = await actions.macCalendarList()
     if (response?.ok) setCalendars(response.calendars)
-    else setError(response?.error || 'Calendar is unavailable')
+    else {
+      setCalendars(null)
+      setError(response?.error || 'Calendar is unavailable')
+    }
     setBusy(false)
   }, [])
   React.useEffect(() => { void load() }, [load])
 
+  const needsPermission = error === 'Calendar permission needed'
   const options = (calendars ?? []).filter(calendar => mode === 'import' || calendar.writable)
   function clearPreview() {
     setPreview(null)
@@ -725,6 +747,9 @@ export function MacCalendarDialog({ t, week }) {
       setPreview(confirm ? null : response)
     } else {
       setPreview(null)
+      if (['Calendar permission needed', 'Calendar write-only access', 'Calendar access denied', 'Calendar access restricted'].includes(response?.error)) {
+        setCalendars(null)
+      }
       setError(response?.error || 'Calendar is unavailable')
     }
     setBusy(false)
@@ -732,21 +757,32 @@ export function MacCalendarDialog({ t, week }) {
 
   return (
     <Modal title={t('Import / export')} onClose={busy && preview ? () => {} : closeDialog} width={560}
-      footer={calendars && <button type="button" className="tb-primary"
-        disabled={busy || !ids.length || !range.from || !range.to || (preview && !preview.count)}
-        onClick={() => transfer(Boolean(preview))}>
-        {t(preview ? (mode === 'import' ? 'Confirm import' : 'Confirm export') : 'Preview transfer')}
-      </button>}>
+      footer={<>
+        <span className="tb-spacer" />
+        {needsPermission && <button type="button" className="tb-primary" disabled={busy} onClick={() => load(true)}>
+          {t('Connect Mac calendar')}
+        </button>}
+        {!calendars && error && !needsPermission && <button type="button" className="tb-btn" onClick={() => load()}>
+          {t('Check calendar again')}
+        </button>}
+        {calendars && <button type="button" className="tb-primary"
+          disabled={busy || !ids.length || !range.from || !range.to || Boolean(preview && !preview.count)}
+          onClick={() => transfer(Boolean(preview))}>
+          {t(preview ? (mode === 'import' ? 'Confirm import' : 'Confirm export') : 'Preview transfer')}
+        </button>}
+      </>}>
       <div className="tb-cal-form" aria-busy={busy}>
-        <p>{t('Manual calendar transfer details')}</p>
-        {!calendars && error && <button type="button" className="tb-btn" onClick={load}>{t('Retry')}</button>}
         {calendars && <fieldset disabled={busy}>
-          <label>{t('Transfer direction')}
-            <select value={mode} onChange={event => { setMode(event.target.value); setIds([]); clearPreview() }}>
-              <option value="import">{t('Import from Mac')}</option>
-              <option value="export">{t('Export to Mac')}</option>
-            </select>
-          </label>
+          <div className="tb-cal-direction" role="radiogroup" aria-label={t('Transfer direction')}>
+            {[['import', 'Import from Mac'], ['export', 'Export to Mac']].map(([value, label]) =>
+              <label key={value}>
+                <input type="radio" name={directionGroup} checked={mode === value}
+                  onChange={() => { setMode(value); setIds([]); clearPreview() }} />
+                <span>{t(label)}</span>
+              </label>
+            )}
+          </div>
+          <p className="tb-cal-help">{t('Manual calendar transfer details')}</p>
           <div className="tb-cal-date-range">
             {[['from', 'Start date'], ['to', 'End date']].map(([field, label]) =>
               <label key={field}>{t(label)}
@@ -762,13 +798,13 @@ export function MacCalendarDialog({ t, week }) {
             }} />
           {mode === 'export' && !options.length && <p>{t('No writable calendar')}</p>}
         </fieldset>}
-        {busy && <p role="status">{t('Reading calendar…')}</p>}
-        {error && <p role="alert">{t(error)}</p>}
-        {preview && <div aria-live="polite">
+        {busy && <p role="status" className="tb-cal-notice">{t('Reading calendar…')}</p>}
+        {error && <p role={needsPermission ? 'status' : 'alert'} className={`tb-cal-notice ${needsPermission ? '' : 'is-error'}`}>{t(error)}</p>}
+        {preview && <div className="tb-cal-summary" aria-live="polite">
           <p>{t('{n} ready, {skipped} skipped', { n: preview.count, skipped: preview.skipped.length })}</p>
           <TransferDetails t={t} entries={[...preview.warnings, ...preview.skipped]} />
         </div>}
-        {result && <div aria-live="polite">
+        {result && <div className="tb-cal-summary" aria-live="polite">
           <p>{t('{n} added, {skipped} skipped, {failed} failed', {
             n: result.added, skipped: result.skipped.length, failed: result.failed.length,
           })}</p>

@@ -66,3 +66,50 @@
 - 用 Chrome 无头模式和模拟快照验证了按名称搜索、同名来源分别勾选、选两个来源、清空后恢复、日期翻页、视图切换及刷新持久化。网格与计数同步，并验证显式勾选和显示全部时新增日历来源的行为。
 - EventKit 按 Host 本机时区转换，看板保存到分钟精度。外部写入和本地映射使用不同存储，助手在写入成功后如果来不及返回标识，下次预览会用相同内容提示核查可能重复。
 - 本次未启动原生助手读取真实日历。系统权限弹窗、重复实例与跨天日程的真实读取及写入仍需在专用测试日历验证。
+
+## 授权流程修订（已实现，正式签名验收待完成）
+
+macOS「隐私与安全性 → 日历」只能管理已经出现在列表里的应用。用户应在运行看板 Host 的 Mac 上从「导入 / 导出」发起授权，由系统弹窗请求允许读取和写入日历。已经出现在列表里的应用可从设置恢复「完全访问」。如果既没有弹窗也没有列表项，继续在系统设置里找添加入口无法完成授权。 [Apple 的 Mac 日历隐私说明](https://support.apple.com/zh-cn/guide/mac-help/mh43710/mac)
+
+### 用户流程
+
+- 首次使用显示「连接 Mac 日历」按钮，说明完全访问用于读取来源日历、检查重复项及写入所选目标日历。点击后打开系统授权弹窗，授权成功后回到日历列表。
+- 所有入口、进度和错误都在看板里。助手没有自己的窗口、菜单栏图标或 Dock 图标。需要授权时只显示 macOS 的系统弹窗。每次操作按需启动，返回结果后退出。
+- 已拒绝或只有写入权限时，显示应在系统设置中操作的实际应用名称，并提供「重新检查」。如果授权请求没有完成、请求方未被系统识别，界面给出可诊断的错误。系统限制和助手启动失败使用各自提示。
+- 发布验收覆盖一台未授过权限的普通 Mac，新用户应能从看板发起授权，并能在系统设置中找到对应应用。验证允许、拒绝、撤销、升级后重开，以及用专用测试日历完成一次导入和导出。
+
+### 技术方案与取舍
+
+当前 Host 首次使用时将 Swift 助手编译到临时目录，再作为子进程执行。助手把拒绝、限制、请求出错和等待超时统一映射为「拒绝访问」。2026-12-03 的本机授权日志确认，助手已经启动并发起请求。macOS 将负责授权的应用识别为 DeepSeek Harness（`com.deepseek.dsh`），并记录该应用启用了强化运行时但缺少 `com.apple.security.personal-information.calendars` 签名权限，因此在弹窗之前拦截了请求。这个签名权限需要由应用发布方提供，系统设置的用户开关无法补齐。使用相同签名配置的安装包也会遇到这一限制。排查仅查看了授权日志。 [Apple 的 EventKit 权限要求](https://developer.apple.com/documentation/eventkit/accessing-the-event-store)
+
+插件独立交付采用最小的原生 macOS `.app`。通过 Launch Services 按需启动，使用 `LSUIElement` 隐藏 Dock 图标。由助手自身持有日历 entitlement 和用途说明。包内只保留 Swift 可执行文件、应用元数据和签名所需文件，复用系统 EventKit，启动后本地回传单次操作结果并退出。交付时预编译、签名和公证，用户机器无需编译。先验证系统将权限归属到助手，以及它能在无窗口模式下触发系统授权弹窗，再接入完整读写。 [Apple 的 LSUIElement 文档](https://developer.apple.com/documentation/bundleresources/information-property-list/lsuielement) [Apple 的 macOS 分发说明](https://developer.apple.com/macos/distribution/)
+
+现有 ARM64 CLI 基线为 147,264 字节（约 144 KiB）。先以签名后单架构 `.app` 小于 1 MB 为体积目标，发包时记录实测值。按需启动和操作结束退出一并验收。
+
+### 实施清单
+
+- [x] `src/mac-calendar.swift`：按 EventKit 实际状态与错误区分请求结果，验证系统弹窗及系统设置中的应用名称。
+- [x] `native/mac-calendar/Info.plist`：设置助手名称、稳定应用标识、用途说明和隐藏 Dock 图标的配置。
+- [x] `native/mac-calendar/entitlements.plist`：声明日历访问签名权限。
+- [x] `scripts/build-mac-calendar.mjs`：生成精简应用包并记录签名后体积。
+- [x] `src/mac-calendar.js`：根据授权归属验证结果接入稳定的发布助手，回传结构化状态与错误。
+- [x] `client/calendar.jsx`：接入主动授权、权限说明及重新检查流程。
+- [x] `client/i18n.js`：补齐各权限状态的中英文提示。
+- [x] `test/mac-calendar.test.mjs`：覆盖未请求、拒绝、受限、仅写入、超时和助手不可用。
+- [x] `dist/client.js`：重新构建客户端产物。
+- [x] `docs/deploy.md`：说明普通用户的安装、授权、撤销与升级流程。
+- [x] `package.json`：声明助手打包路径与发布验证命令。
+- [x] `.gitignore`：忽略本地生成的应用包。
+- [x] `src/host.js`：增加明确的授权请求动作。
+- [x] `client/store.js`：接入授权动作。
+- [x] `README.md`：同步用户授权流程。
+- [x] `docs/release.md`：记录签名、公证和包清单检查。
+- [x] `docs/architecture.md`：记录通过 Launch Services 启动及本地通信的边界。
+- [x] `docs/plans/2026-12-mac-calendar-import-export.md`：记录首装测试、权限归属和发布方式。
+
+
+### 修订验收
+
+- ARM64 本地开发应用包实测 160,554 字节，签名验证通过。从看板采用的 Launch Services 路径运行健康检查，返回独立应用标识 `com.dsh.task-board.calendar` 后退出。健康检查没有发起授权或读取日历。
+- npm 包清单包含应用的 Info.plist、可执行文件和签名文件，并保留可执行权限。单元测试覆盖私有请求目录、分离的授权入口和导出中断时保留逐条结果。
+- 本机构建环境没有可用的 Developer ID Application 签名身份。正式签名、公证、系统首次弹窗的权限归属，以及专用测试日历的真实导入与导出待验收。

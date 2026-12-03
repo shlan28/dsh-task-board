@@ -181,6 +181,7 @@ export async function act(op, payload = {}, { soft = false } = {}) {
 }
 
 export const actions = {
+  macCalendarAuthorize: () => act('macCalendarAuthorize', {}, { soft: true }),
   macCalendarList: () => act('macCalendarList', {}, { soft: true }),
   macCalendarPreview: payload => act('macCalendarPreview', payload, { soft: true }),
   macCalendarConfirm: payload => act('macCalendarConfirm', payload, { soft: true }),

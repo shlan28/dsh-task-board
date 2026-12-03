@@ -1,75 +1,58 @@
 import { execFile } from 'node:child_process'
 import { createHmac, randomBytes } from 'node:crypto'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { rmSync } from 'node:fs'
+import { access, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { macEventToBoard, normalizeDate, validMacId, wallMinuteToInstant } from './calendar.js'
 
 const LIMIT = 1000
 const DAY_MS = 86_400_000
-const helperSource = fileURLToPath(new URL('./mac-calendar.swift', import.meta.url))
-const usage = '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>' +
-  '<key>CFBundleIdentifier</key><string>com.dsh.task-board.calendar</string>' +
-  '<key>CFBundleName</key><string>Task Board</string>' +
-  '<key>NSCalendarsUsageDescription</key><string>Read and export selected calendar events.</string>' +
-  '<key>NSCalendarsFullAccessUsageDescription</key><string>Read and export selected calendar events.</string></dict></plist>'
-
-function runFile(file, args, options, input) {
-  return new Promise((resolve, reject) => {
-    const child = execFile(file, args, options, (error, stdout) => {
-      if (error) reject(Object.assign(error, { stdout }))
-      else resolve(stdout)
-    })
-    child.stdin?.on('error', () => {})
-    child.stdin?.end(input)
-  })
-}
+const defaultBundle = fileURLToPath(new URL('../dist/Task Board Calendar.app', import.meta.url))
+const openApp = promisify(execFile)
+const MAX_RESPONSE_BYTES = 20_000_000
 
 function parseBatch(raw) {
-  if (!raw?.startsWith('{"batch":true}\n')) return null
+  if (!raw.startsWith('{"batch":true}\n')) return null
   const lines = raw.split('\n')
   return { results: lines.slice(1, -1).map(line => JSON.parse(line)) }
 }
 
-export function createMacBridge() {
-  let binary
-  async function compile() {
-    const directory = await mkdtemp(join(tmpdir(), 'dsh-calendar-'))
-    const executable = join(directory, 'task-board-calendar')
-    const plist = join(directory, 'Info.plist')
-    try {
-      await writeFile(plist, usage, { mode: 0o600 })
-      await runFile('/usr/bin/xcrun', ['swiftc', helperSource, '-module-cache-path', join(directory, 'cache'),
-        '-Xlinker', '-sectcreate', '-Xlinker', '__TEXT', '-Xlinker', '__info_plist', '-Xlinker', plist, '-o', executable],
-      { timeout: 90_000, maxBuffer: 256_000 })
-      process.once('exit', () => rmSync(directory, { recursive: true, force: true }))
-      return executable
-    } catch {
-      await rm(directory, { recursive: true, force: true })
-      throw new Error('Calendar tools unavailable')
-    }
-  }
-
+export function createMacBridge({ bundle = defaultBundle, launch = openApp, platform = process.platform } = {}) {
   return async (action, payload = {}) => {
-    if (process.platform !== 'darwin') throw new Error('Mac calendar is unavailable')
-    binary ??= compile().catch(error => {
-      binary = undefined
-      throw error
-    })
-    const executable = await binary
-    let result
+    if (platform !== 'darwin') throw new Error('Mac calendar is unavailable')
     try {
-      const raw = await runFile(executable, [], { timeout: 60_000, maxBuffer: 20_000_000 }, JSON.stringify({ action, ...payload }))
-      result = (action === 'create' ? parseBatch(raw) : null) ?? JSON.parse(raw)
-    } catch (error) {
-      const partial = action === 'create' && parseBatch(error.stdout)
-      if (partial) return partial
-      throw new Error(error.killed ? 'Calendar request timed out' : 'Calendar is unavailable')
+      await access(join(bundle, 'Contents', 'MacOS', 'task-board-calendar'))
+    } catch {
+      throw new Error('Calendar assistant is missing')
     }
-    if (result.error) throw new Error(result.error)
-    return result
+    const directory = await mkdtemp(join(tmpdir(), 'dsh-calendar-request-'))
+    const responsePath = join(directory, 'response.json')
+    try {
+      await writeFile(join(directory, 'request.json'), JSON.stringify({ ...payload, action }), { mode: 0o600, flag: 'wx' })
+      await writeFile(responsePath, '', { mode: 0o600, flag: 'wx' })
+      let launchError
+      try {
+        await launch('/usr/bin/open', ['-n', '-W', '-a', bundle, '--args', directory], { timeout: 60_000, maxBuffer: 64_000 })
+      } catch (error) {
+        launchError = error
+      }
+      const { size } = await stat(responsePath)
+      if (size > MAX_RESPONSE_BYTES) throw new Error('Calendar transfer limit exceeded')
+      if (!size) throw new Error(launchError?.killed ? 'Calendar request timed out' : 'Calendar assistant returned no response')
+      const raw = await readFile(responsePath, 'utf8')
+      let result
+      try {
+        result = (action === 'create' ? parseBatch(raw) : null) ?? JSON.parse(raw)
+      } catch {
+        throw new Error('Calendar assistant returned no response')
+      }
+      if (result.error) throw new Error(result.error)
+      return result
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
   }
 }
 
@@ -163,6 +146,9 @@ export function createCalendarTransfer(board, bridge = createMacBridge()) {
   }
 
   return {
+    async authorize() {
+      return bridge('authorize')
+    },
     async list() {
       return bridge('list')
     },

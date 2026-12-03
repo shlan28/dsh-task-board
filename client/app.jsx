@@ -12,6 +12,7 @@ import {
   IconChevronLeft,
   IconClock,
   IconExternal,
+  IconFilter,
   IconFolder,
   IconLayers,
   IconPencil,
@@ -22,6 +23,7 @@ import {
   IconSpark,
   IconSparkleAvatar,
   IconStop,
+  IconTransfer,
   IconTrash,
   IconX,
 } from './icons.jsx'
@@ -861,7 +863,7 @@ function ViewTabs({ t, view }) {
   )
 }
 
-function Header({ t, view, week, onShiftWeek, tasks, query, filter, spaces, activeSpaceId, spaceCounts, activeSpace, weekEventCount, macCalendarAvailable, calendarFilter }) {
+function Header({ t, view, week, onShiftWeek, tasks, query, filter, spaces, activeSpaceId, spaceCounts, activeSpace, weekEventCount, macCalendarAvailable, calendarFilterCount }) {
   const now = new Date()
   const locale = localeId()
   const calendar = view === 'calendar'
@@ -960,13 +962,17 @@ function Header({ t, view, week, onShiftWeek, tasks, query, filter, spaces, acti
               'div',
               { className: 'tb-head-bottom-actions tb-cal-head-actions' },
               React.createElement('button', {
-                type: 'button', className: `tb-btn ${calendarFilter === null ? '' : 'tb-cal-filter-active'}`,
+                type: 'button', className: `tb-btn tb-cal-tool ${calendarFilterCount === null ? '' : 'is-filtered'}`,
+                'aria-haspopup': 'dialog',
                 onClick: () => setState({ dialog: { kind: 'calendar-filter' } }),
-              }, t('Show calendars')),
+              }, React.createElement(IconFilter, { size: 15 }), t('Show calendars'),
+              calendarFilterCount !== null && React.createElement('span', {
+                className: 'tb-cal-tool-count', 'aria-label': t('{n} calendars selected', { n: calendarFilterCount }),
+              }, calendarFilterCount)),
               macCalendarAvailable && React.createElement('button', {
-                type: 'button', className: 'tb-btn',
+                type: 'button', className: 'tb-btn tb-cal-tool', 'aria-haspopup': 'dialog',
                 onClick: () => setState({ dialog: { kind: 'mac-calendar' } }),
-              }, t('Import / export')),
+              }, React.createElement(IconTransfer, { size: 15 }), t('Import / export')),
               React.createElement(
                 'button',
                 {
@@ -1966,7 +1972,8 @@ export function BoardPanel() {
       activeSpace,
       weekEventCount: weekEvents.length,
       macCalendarAvailable: state.macCalendarAvailable,
-      calendarFilter,
+      calendarFilterCount: calendarFilter === null ? null
+        : [...new Set(['board', ...state.events.map(calendarSourceKey)])].filter(id => calendarFilter.has(id)).length,
     }),
     state.error && !state.loaded
       ? React.createElement(

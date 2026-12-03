@@ -30,13 +30,15 @@
   },
   "files": [
     "src",
-    "dist",
+    "dist/client.js",
+    "dist/Task Board Calendar.app",
     "locale",
     "icon.svg",
     "cordis.patch.yml",
     "README.md",
     "LICENSE",
-    "scripts"
+    "scripts",
+    "native/mac-calendar/*.plist"
   ],
   "keywords": [
     "dsh",
@@ -48,9 +50,10 @@
   "license": "MIT",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:mac-calendar": "node scripts/build-mac-calendar.mjs",
     "watch": "node scripts/build.mjs --watch",
     "sync-mirror": "node scripts/sync-mirror.mjs",
-    "prepublishOnly": "node scripts/build.mjs",
+    "prepublishOnly": "node scripts/build.mjs && node scripts/build-mac-calendar.mjs --verify-release",
     "test": "node --test test/*.test.mjs",
     "smoke": "node scripts/dev/smoke-codex.mjs && node scripts/dev/smoke-automation.mjs && node scripts/dev/smoke-queue.mjs && node scripts/dev/smoke-calendar.mjs"
   },

@@ -1036,11 +1036,12 @@ export function apply(ctx) {
     const fail = async error => ({ ok: false, error, state: await snapshot() })
     const done = task => ({ ok: true, task: { ...task } })
     switch (op) {
+      case 'macCalendarAuthorize':
       case 'macCalendarList':
       case 'macCalendarPreview':
       case 'macCalendarConfirm': {
         try {
-          const method = { macCalendarList: 'list', macCalendarPreview: 'preview', macCalendarConfirm: 'confirm' }[op]
+          const method = { macCalendarAuthorize: 'authorize', macCalendarList: 'list', macCalendarPreview: 'preview', macCalendarConfirm: 'confirm' }[op]
           const result = await calendarTransfer[method](body)
           return { ok: true, ...result, ...(method === 'confirm' ? { state: await snapshot() } : {}) }
         } catch (error) {

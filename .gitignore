@@ -5,3 +5,7 @@ node_modules/
 
 # 营销自动化产出（本地，不入公开仓库）
 marketing/
+
+# Locally built or release-signed app bundle
+dist/Task Board Calendar.app/
+dist/.mac-calendar-*/
