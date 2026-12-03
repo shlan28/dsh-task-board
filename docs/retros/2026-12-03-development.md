@@ -36,6 +36,13 @@
 2. 跨进程批量导出可能在写入成功与回传之间中断。逐条记录完整返回的外部标识，并在下次预览中提示潜在重复，比只返回批次总数更容易恢复。通用规则已写入 [code-spec.md](../code-spec.md)。
 3. UI 密度修改需要同时检查窄面板、深色底色和可访问名称。单行工具栏及半点线已有模拟浏览器验收，但真实设备上的对比度仍有观察空间；本轮不据此改写已有样式。
 
+## 复核与发布（19:10 定时卡）
+
+- 复核：工作区仍无未提交文件；`npm run build` 重建后 `dist/client.js` 与提交版本一致（169.5 KB）；`npm test` 98 项全过；`npm run smoke` 的 Codex、自动化、队列、日历四组全过；`npm run build:mac-calendar -- --dev` 重新构建成功（160,554 字节）。
+- 其他项目：`default-workspace/` 下的 `codex-bridge`、`dsh-media-desk` 不是 git 仓库；`Documents/New project` 分支还没有提交；`Documents/GitHub/amagent_website` 今日无改动。因此今天没有别的项目在等提交。
+- 发布：按用户确认把版本从 `0.3.2` 提到 `0.4.0`（提交 `9cf0991`，tag `v0.4.0`）。`npm publish` 在 `prepublishOnly` 的 `build:mac-calendar --verify-release` 失败：`stapler validate` 报应用包没有公证票据。本机 `security find-identity -v -p codesigning` 只有 `Apple Development` 身份，缺 `Developer ID Application` 证书和 notary keychain profile，环境变量 `TASK_BOARD_MAC_SIGN_IDENTITY` / `TASK_BOARD_MAC_NOTARY_PROFILE` 也未配置。npm 上最新仍是 `0.3.2`，没有发布出去。
+- 结论：发布卡在签名与公证环境，不是代码问题。补齐后重跑 `npm publish`、`npm run sync-mirror`、代理推送 `main --follow-tags` 即可完成。
+
 ## 待办
 
 每项待办只对应一个文件。
@@ -43,3 +50,4 @@
 - [x] `docs/retros/2026-12-03-development.md`：记录当日提交、回归结果、反思与发布限制。
 - [x] `docs/code-spec.md`：将授权归属、批量结果恢复和原生发布验收写成通用规则。
 - [x] `docs/index.md`：登记独立复盘文档。
+- [ ] Developer ID 身份与 notary profile 就绪后：`npm publish` → `npm run sync-mirror` → 带代理推送 `main --follow-tags`，完成 `0.4.0` 发布。

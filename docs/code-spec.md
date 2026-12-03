@@ -34,6 +34,7 @@
 - **React/JSX/CSS 不引入 jsdom 依赖**：交互与视觉用一次性 headless Chrome 脚本验收，脚本不入库，结论写进方案文档「验证」节；如果某段逻辑值得长期保护，先把它拆成纯函数再补入库测试。
 - **每次改动 `npm test` 全过**；只改 CSS/JSX 也要跑；发布前 `npm run smoke` 四组冒烟脚本全过；改了 `client/` 必须 `node scripts/build.mjs` + `node --check dist/client.js`。
 - **原生助手与发布包分开验收**：Mac 日历改动至少验证本地应用包能构建、签名可校验、打包清单含可执行文件且保留执行权限；正式发布还要按 [release.md](release.md) 验证 Developer ID 签名、公证和真实授权读写。模拟桥接单测不能代替真实系统授权验收。
+- **发布前先确认签名环境**：动手 `npm publish` 前先跑 `security find-identity -v -p codesigning`，确认存在 `Developer ID Application` 身份，并已用 `xcrun notarytool store-credentials` 配好 profile；缺任一项就停在本地产物，不要用 adhoc 或开发签名绕过 `--verify-release` 的公证校验（最终会卡在 `stapler validate`）。
 - **测试改动单独提交**（`test:`），与功能提交分开。
 
 ## 五、文档与提交
