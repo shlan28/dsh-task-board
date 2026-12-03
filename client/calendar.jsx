@@ -9,6 +9,7 @@ import {
   openEventTaskDialog,
   openNewEventDialog,
   useBoardState,
+  setCalendarFilter,
 } from './store.js'
 import { localeId } from './i18n.js'
 import {
@@ -98,7 +99,7 @@ function nowMinutes(now) {
   return now.getHours() * 60 + now.getMinutes()
 }
 
-export function CalendarPanel({ t, week }) {
+export function CalendarPanel({ t, week, events, onResetFilter }) {
   const state = useBoardState()
   const bodyRef = React.useRef(null)
   const [hourHeight, setHourHeight] = React.useState(48)
@@ -108,7 +109,6 @@ export function CalendarPanel({ t, week }) {
   const measuredRef = React.useRef(false)
   const days = React.useMemo(() => (Array.isArray(week) && week.length === 7 ? week : weekDays(week)), [week])
   const today = todayKey(now)
-  const events = Array.isArray(state.events) ? state.events : []
 
   React.useLayoutEffect(() => {
     const element = bodyRef.current
@@ -157,6 +157,10 @@ export function CalendarPanel({ t, week }) {
     React.createElement(
       'div',
       { className: 'tb-cal' },
+      onResetFilter && <div className="tb-cal-filter-empty">
+        <span>{t('No calendars selected')}</span>
+        <button type="button" className="tb-btn" onClick={onResetFilter}>{t('Show all calendars')}</button>
+      </div>,
       React.createElement(
         'div',
         {
@@ -615,5 +619,162 @@ export function EventTaskDialog({ t, eventId, spaceOptions = [], activeSpaceId }
         ),
       ),
     ),
+  )
+}
+
+export function calendarSourceKey(event) {
+  return event.macSource?.calendarId ? `mac:${event.macSource.calendarId}` : 'board'
+}
+
+function CalendarChoices({ t, options, selected, onSelect, single = false }) {
+  const [query, setQuery] = React.useState('')
+  const group = React.useId()
+  const repeated = new Map()
+  for (const { name } of options) repeated.set(name, (repeated.get(name) || 0) + 1)
+  const matches = options.filter(option => option.name.toLowerCase().includes(query.trim().toLowerCase()))
+  return (
+    <div className="tb-cal-form">
+      <input type="search" aria-label={t('Search calendars')} placeholder={t('Search calendars')}
+        value={query} onChange={event => setQuery(event.target.value)} />
+      <div className="tb-cal-choices" role="group" aria-label={t('Calendars')}>
+        {matches.map(({ id, name, hint }) => (
+          <label key={id}>
+            <input type={single ? 'radio' : 'checkbox'} name={group}
+              checked={selected.has(id)} onChange={event => onSelect(id, event.target.checked)} />
+            <span>{name}{repeated.get(name) > 1 && <small>{hint || id}</small>}</span>
+          </label>
+        ))}
+        {!matches.length && <p>{t('No calendars found')}</p>}
+      </div>
+    </div>
+  )
+}
+
+export function CalendarFilterDialog({ t, events, filter }) {
+  const sources = new Map()
+  for (const event of events) {
+    if (!event.macSource?.calendarId) continue
+    const id = calendarSourceKey(event)
+    const previous = sources.get(id)
+    if (previous && previous.createdAt >= event.createdAt) continue
+    const { name, calendarId } = event.macSource
+    sources.set(id, { id, name: name || calendarId, hint: calendarId, createdAt: event.createdAt })
+  }
+  const options = [{ id: 'board', name: t('Board events'), hint: t('Local calendar') },
+    ...[...sources.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))]
+  const selected = filter ?? new Set(options.map(option => option.id))
+  function change(id, checked) {
+    const next = new Set(selected)
+    if (checked) next.add(id)
+    else next.delete(id)
+    setCalendarFilter([...next])
+  }
+  return (
+    <Modal title={t('Show calendars')} onClose={closeDialog}
+      footer={<button type="button" className="tb-btn" onClick={() => setCalendarFilter(null)}>{t('Show all calendars')}</button>}>
+      <CalendarChoices t={t} options={options} selected={selected} onSelect={change} />
+    </Modal>
+  )
+}
+
+function TransferDetails({ t, entries }) {
+  if (!entries.length) return null
+  return <ul className="tb-cal-results">
+    {entries.map(({ title, reason }, index) => <li key={index}>
+      {title && <strong>{title} </strong>}{t(reason)}
+    </li>)}
+  </ul>
+}
+
+export function MacCalendarDialog({ t, week }) {
+  const [range, setRange] = React.useState({ from: week[0], to: week[6] })
+  const [mode, setMode] = React.useState('import')
+  const [ids, setIds] = React.useState([])
+  const [calendars, setCalendars] = React.useState(null)
+  const [busy, setBusy] = React.useState(true)
+  const [error, setError] = React.useState('')
+  const [preview, setPreview] = React.useState(null)
+  const [result, setResult] = React.useState(null)
+
+  const load = React.useCallback(async () => {
+    setBusy(true)
+    setError('')
+    const response = await actions.macCalendarList()
+    if (response?.ok) setCalendars(response.calendars)
+    else setError(response?.error || 'Calendar is unavailable')
+    setBusy(false)
+  }, [])
+  React.useEffect(() => { void load() }, [load])
+
+  const options = (calendars ?? []).filter(calendar => mode === 'import' || calendar.writable)
+  function clearPreview() {
+    setPreview(null)
+    setResult(null)
+    setError('')
+  }
+  async function transfer(confirm) {
+    setBusy(true)
+    setError('')
+    setResult(null)
+    const payload = { ...range, mode, ids }
+    const response = confirm
+      ? await actions.macCalendarConfirm({ ...payload, token: preview.token })
+      : await actions.macCalendarPreview(payload)
+    if (response?.ok) {
+      if (confirm) setResult(response)
+      setPreview(confirm ? null : response)
+    } else {
+      setPreview(null)
+      setError(response?.error || 'Calendar is unavailable')
+    }
+    setBusy(false)
+  }
+
+  return (
+    <Modal title={t('Import / export')} onClose={busy && preview ? () => {} : closeDialog} width={560}
+      footer={calendars && <button type="button" className="tb-primary"
+        disabled={busy || !ids.length || !range.from || !range.to || (preview && !preview.count)}
+        onClick={() => transfer(Boolean(preview))}>
+        {t(preview ? (mode === 'import' ? 'Confirm import' : 'Confirm export') : 'Preview transfer')}
+      </button>}>
+      <div className="tb-cal-form" aria-busy={busy}>
+        <p>{t('Manual calendar transfer details')}</p>
+        {!calendars && error && <button type="button" className="tb-btn" onClick={load}>{t('Retry')}</button>}
+        {calendars && <fieldset disabled={busy}>
+          <label>{t('Transfer direction')}
+            <select value={mode} onChange={event => { setMode(event.target.value); setIds([]); clearPreview() }}>
+              <option value="import">{t('Import from Mac')}</option>
+              <option value="export">{t('Export to Mac')}</option>
+            </select>
+          </label>
+          <div className="tb-cal-date-range">
+            {[['from', 'Start date'], ['to', 'End date']].map(([field, label]) =>
+              <label key={field}>{t(label)}
+                <input type="date" value={range[field]}
+                  onChange={event => { setRange({ ...range, [field]: event.target.value }); clearPreview() }} />
+              </label>
+            )}
+          </div>
+          <CalendarChoices key={mode} t={t} options={options} selected={new Set(ids)} single={mode === 'export'}
+            onSelect={(id, checked) => {
+              setIds(mode === 'export' ? [id] : checked ? [...ids, id] : ids.filter(value => value !== id))
+              clearPreview()
+            }} />
+          {mode === 'export' && !options.length && <p>{t('No writable calendar')}</p>}
+        </fieldset>}
+        {busy && <p role="status">{t('Reading calendar…')}</p>}
+        {error && <p role="alert">{t(error)}</p>}
+        {preview && <div aria-live="polite">
+          <p>{t('{n} ready, {skipped} skipped', { n: preview.count, skipped: preview.skipped.length })}</p>
+          <TransferDetails t={t} entries={[...preview.warnings, ...preview.skipped]} />
+        </div>}
+        {result && <div aria-live="polite">
+          <p>{t('{n} added, {skipped} skipped, {failed} failed', {
+            n: result.added, skipped: result.skipped.length, failed: result.failed.length,
+          })}</p>
+          <TransferDetails t={t} entries={[...result.failed, ...result.skipped]} />
+        </div>}
+      </div>
+    </Modal>
   )
 }
