@@ -880,7 +880,7 @@ function Header({ t, view, week, onShiftWeek, tasks, query, filter, spaces, acti
   const review = tasks.filter(task => task.column === 'review').length
   return React.createElement(
     'header',
-    { className: 'tb-head' },
+    { className: calendar ? 'tb-head tb-cal-header' : 'tb-head' },
     React.createElement(
       'div',
       { className: 'tb-head-main' },
@@ -893,23 +893,15 @@ function Header({ t, view, week, onShiftWeek, tasks, query, filter, spaces, acti
           React.createElement(ViewTabs, { t, view }),
           month ? React.createElement('span', { className: 'tb-kicker' }, month) : null,
         ),
-        calendar
-          ? React.createElement(
-              'p',
-              { className: 'tb-head-date tb-weekmeta' },
-              React.createElement('b', null, formatWeekRange(week, locale)),
-              React.createElement('span', { className: 'tb-sep' }, '·'),
-              t('{n} events this week', { n: weekEventCount }),
-            )
-          : React.createElement(
-              'p',
-              { className: 'tb-head-date' },
-              t('Today is {date}', { date: day }),
-              React.createElement('span', { className: 'tb-sep' }, '·'),
-              t('{n} running', { n: running }),
-              React.createElement('span', { className: 'tb-sep' }, '·'),
-              t('{n} to review', { n: review }),
-            ),
+        !calendar && React.createElement(
+          'p',
+          { className: 'tb-head-date' },
+          t('Today is {date}', { date: day }),
+          React.createElement('span', { className: 'tb-sep' }, '·'),
+          t('{n} running', { n: running }),
+          React.createElement('span', { className: 'tb-sep' }, '·'),
+          t('{n} to review', { n: review }),
+        ),
       ),
       React.createElement(
         'div',
@@ -952,32 +944,45 @@ function Header({ t, view, week, onShiftWeek, tasks, query, filter, spaces, acti
     ),
     React.createElement(
       'div',
-      { className: 'tb-head-bottom' },
+      { className: calendar ? 'tb-cal-toolbar' : 'tb-head-bottom' },
       calendar
         ? React.createElement(
             React.Fragment,
             null,
-            React.createElement('span', { className: 'tb-spacer' }),
+            React.createElement(
+              'p',
+              { className: 'tb-head-date tb-weekmeta' },
+              React.createElement('b', null, formatWeekRange(week, locale)),
+              React.createElement('span', { className: 'tb-cal-week-count' },
+                React.createElement('span', { className: 'tb-sep', 'aria-hidden': 'true' }, '·'),
+                t('{n} events this week', { n: weekEventCount }),
+              ),
+            ),
             React.createElement(
               'div',
               { className: 'tb-head-bottom-actions tb-cal-head-actions' },
               React.createElement('button', {
                 type: 'button', className: `tb-btn tb-cal-tool ${calendarFilterCount === null ? '' : 'is-filtered'}`,
                 'aria-haspopup': 'dialog',
+                title: t('Show calendars'),
                 onClick: () => setState({ dialog: { kind: 'calendar-filter' } }),
-              }, React.createElement(IconFilter, { size: 15 }), t('Show calendars'),
+              }, React.createElement(IconFilter, { size: 15 }),
+              React.createElement('span', { className: 'tb-cal-tool-label' }, t('Show calendars')),
               calendarFilterCount !== null && React.createElement('span', {
                 className: 'tb-cal-tool-count', 'aria-label': t('{n} calendars selected', { n: calendarFilterCount }),
               }, calendarFilterCount)),
               macCalendarAvailable && React.createElement('button', {
                 type: 'button', className: 'tb-btn tb-cal-tool', 'aria-haspopup': 'dialog',
+                title: t('Import / export'),
                 onClick: () => setState({ dialog: { kind: 'mac-calendar' } }),
-              }, React.createElement(IconTransfer, { size: 15 }), t('Import / export')),
+              }, React.createElement(IconTransfer, { size: 15 }),
+              React.createElement('span', { className: 'tb-cal-tool-label' }, t('Import / export'))),
               React.createElement(
                 'button',
                 {
                   type: 'button',
-                  className: 'tb-primary',
+                  className: 'tb-primary tb-cal-create',
+                  title: t('New event'),
                   onClick: () =>
                     openNewEventDialog({
                       date: week?.includes(todayKey()) ? todayKey() : week?.[0] || todayKey(),
@@ -986,7 +991,7 @@ function Header({ t, view, week, onShiftWeek, tasks, query, filter, spaces, acti
                     }),
                 },
                 React.createElement(IconPlus, { size: 15 }),
-                t('New event'),
+                React.createElement('span', { className: 'tb-cal-tool-label' }, t('New event')),
               ),
             ),
           )
