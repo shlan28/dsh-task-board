@@ -6,7 +6,6 @@ import { basename, isAbsolute, join } from 'node:path'
 import { Board, COLUMNS, DEFAULT_SPACE_ID, EXECUTORS, normalizeClock, noteOverflow } from './board.js'
 import { CodexAgent } from './codex.js'
 import { IMAGE_MAX_BYTES, pruneImages, readImage, saveImageBuffer } from './media.js'
-import { createCalendarTransfer } from './mac-calendar.js'
 import { RruleError, nextOccurrence } from './rrule.js'
 
 const MAX_JSON = 1_000_000
@@ -211,7 +210,6 @@ export const inject = ['webServer']
 
 export function apply(ctx) {
   const board = new Board(join(dshHome(), 'task-board'), { log: (...args) => ctx.logger?.warn?.(...args) })
-  const calendarTransfer = createCalendarTransfer(board)
   const log = (...args) => ctx.logger?.warn?.(...args)
   let ticking = false
   let queueBusy = false
@@ -496,7 +494,6 @@ export function apply(ctx) {
   /** 看板快照 + 每张自动化卡的实时状态。 */
   async function snapshot() {
     const state = board.list()
-    state.macCalendarAvailable = process.platform === 'darwin'
     const index = await automationIndex()
     state.schedulesRevision = catalog.stamp || ''
     state.workspaces = registeredWorkspaces()
@@ -1005,14 +1002,6 @@ export function apply(ctx) {
             if (route === '/op' && req.method === 'POST') {
               await ready
               const body = await readJson(req)
-              if (typeof body?.op === 'string' && body.op.startsWith('macCalendar')) {
-                const site = req.headers['sec-fetch-site']
-                if ((site && site !== 'same-origin' && site !== 'none') ||
-                    !/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) {
-                  json(res, 403, { error: '拒绝跨站请求' })
-                  return
-                }
-              }
               const result = await operate(body)
               json(res, 200, result)
               return
@@ -1036,18 +1025,6 @@ export function apply(ctx) {
     const fail = async error => ({ ok: false, error, state: await snapshot() })
     const done = task => ({ ok: true, task: { ...task } })
     switch (op) {
-      case 'macCalendarAuthorize':
-      case 'macCalendarList':
-      case 'macCalendarPreview':
-      case 'macCalendarConfirm': {
-        try {
-          const method = { macCalendarAuthorize: 'authorize', macCalendarList: 'list', macCalendarPreview: 'preview', macCalendarConfirm: 'confirm' }[op]
-          const result = await calendarTransfer[method](body)
-          return { ok: true, ...result, ...(method === 'confirm' ? { state: await snapshot() } : {}) }
-        } catch (error) {
-          return { ok: false, error: messageOf(error) }
-        }
-      }
       case 'add': {
         const space = spaceBy(body.spaceId)
         if (!space) return fail('空间不存在')

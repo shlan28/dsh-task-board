@@ -84,10 +84,3 @@ node scripts/build.mjs
 > 升级说明：v4/v5 的 `board.json` 会自动迁移到 v6（补 `events: []` 与 `endDate`）。迁移后不要降级到读旧结构的版本——旧版会按旧结构重写并丢掉日程；确实要降级时先备份 `board.json`。
 
 插件不写会话日志、不改 profile 配置。
-
-
-## Mac 日历助手
-
-带有 Mac 日历功能的发布包包含 `dist/Task Board Calendar.app`。在日历周视图打开「导入/导出」，点击「连接 Mac 日历」，按系统提示授予 Task Board Calendar 完全访问。可从「系统设置 → 隐私与安全性 → 日历」调整权限，回到看板后点击「重新检查」。助手按需启动，用户侧无需安装 Xcode Command Line Tools。
-
-从源码开发时，在仓库根目录运行 `npm run build:mac-calendar -- --dev`，生成本机架构的临时签名包，用于验证启动和进程通信。正式签名与公证见 [发布流程](release.md)。

@@ -112,26 +112,3 @@ test('加载：合法日程补 id 与时间戳，保留 taskId', () => {
   })
   assert.equal(normalizeEvent({ title: '坏日期', date: '2026-02-30', start: 0, end: 60 }), null)
 })
-
-test('Mac 日程保留跨午夜的墙钟日期', async () => {
-  const { macEventToBoard, wallMinuteToInstant } = await import('../src/calendar.js')
-  const start = wallMinuteToInstant('2026-12-02', 1380)
-  const end = wallMinuteToInstant('2026-12-03', 60)
-  assert.deepEqual(macEventToBoard({ title: '跨夜', start, end }).value, {
-    title: '跨夜', note: '', date: '2026-12-02', endDate: '2026-12-03', start: 1380, end: 60,
-  })
-})
-
-test('夏令时缺口和重复分钟不能导出', async () => {
-  const { execFileSync } = await import('node:child_process')
-  const moduleUrl = new URL('../src/calendar.js', import.meta.url).href
-  const result = execFileSync(process.execPath, ['--input-type=module', '-e', `
-    import { wallMinuteToInstant } from ${JSON.stringify(moduleUrl)}
-    console.log(JSON.stringify([
-      wallMinuteToInstant('2026-03-08', 150),
-      wallMinuteToInstant('2026-11-01', 90),
-      wallMinuteToInstant('2026-11-01', 180),
-    ]))
-  `], { env: { ...process.env, TZ: 'America/New_York' } })
-  assert.deepEqual(JSON.parse(result), [null, null, Date.parse('2026-11-01T08:00:00Z')])
-})

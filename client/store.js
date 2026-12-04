@@ -7,26 +7,6 @@ export const DEFAULT_SPACE_ID = 'default'
 
 /** 视图偏好是界面状态，不进 board.json；刷新/重开面板沿用上次选择。 */
 const VIEW_KEY = 'task-board:view'
-const CALENDAR_FILTER_KEY = 'task-board:calendar-filter'
-
-function readCalendarFilter() {
-  try {
-    const filter = JSON.parse(localStorage.getItem(CALENDAR_FILTER_KEY))
-    return Array.isArray(filter) && filter.every(id => typeof id === 'string') ? filter : null
-  } catch {
-    return null
-  }
-}
-
-export function setCalendarFilter(filter) {
-  try {
-    localStorage.setItem(CALENDAR_FILTER_KEY, JSON.stringify(filter))
-  } catch {
-    // Storage can be disabled by the browser.
-  }
-  setState({ calendarFilter: filter })
-}
-
 function readView() {
   try {
     return localStorage.getItem(VIEW_KEY) === 'calendar' ? 'calendar' : 'board'
@@ -38,8 +18,6 @@ function readView() {
 let snapshot = {
   tasks: [],
   events: [],
-  macCalendarAvailable: false,
-  calendarFilter: readCalendarFilter(),
   columns: COLUMNS,
   revision: -1,
   stamp: '',
@@ -118,7 +96,6 @@ export async function refresh() {
     setState({
       tasks: Array.isArray(data?.tasks) ? data.tasks : [],
       events: Array.isArray(data?.events) ? data.events : [],
-      macCalendarAvailable: data?.macCalendarAvailable === true,
       columns: Array.isArray(data?.columns) && data.columns.length ? data.columns : COLUMNS,
       spaces: Array.isArray(data?.spaces) ? data.spaces : [],
       activeSpaceId: typeof data?.activeSpaceId === 'string' ? data.activeSpaceId : '',
@@ -149,7 +126,6 @@ export async function act(op, payload = {}, { soft = false } = {}) {
       setState({
         tasks: Array.isArray(data.state.tasks) ? data.state.tasks : snapshot.tasks,
         events: Array.isArray(data.state.events) ? data.state.events : snapshot.events,
-        macCalendarAvailable: data.state.macCalendarAvailable === true,
         spaces: Array.isArray(data.state.spaces) ? data.state.spaces : snapshot.spaces,
         activeSpaceId:
           typeof data.state.activeSpaceId === 'string' ? data.state.activeSpaceId : snapshot.activeSpaceId,
@@ -181,10 +157,6 @@ export async function act(op, payload = {}, { soft = false } = {}) {
 }
 
 export const actions = {
-  macCalendarAuthorize: () => act('macCalendarAuthorize', {}, { soft: true }),
-  macCalendarList: () => act('macCalendarList', {}, { soft: true }),
-  macCalendarPreview: payload => act('macCalendarPreview', payload, { soft: true }),
-  macCalendarConfirm: payload => act('macCalendarConfirm', payload, { soft: true }),
   add: payload => act('add', payload),
   update: (id, patch) => act('update', { id, ...patch }),
   move: (id, column) => act('move', { id, column }),

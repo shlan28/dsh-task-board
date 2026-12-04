@@ -162,21 +162,18 @@ test('迁移：事件的 taskId 指向不存在的任务时自动清空', async 
   }
 })
 
-test('Mac 来源和目标映射可重载，普通 CRUD 无权伪造，快照只公开来源分类', async () => {
+test('旧 Mac 来源和导出映射仍能读取，普通更新不会覆盖', async () => {
   await withBoard(async (board, dir) => {
-    const source = { calendarId: 'source', eventId: 'native-event', name: '工作' }
-    const local = board.addEvent({ ...eventInput('本地'), macSource: source }).event
-    const imported = board.importMacEvent(eventInput('导入'), source).event
-    assert.equal(board.importMacEvent(eventInput('重复'), source).skipped, true)
-    board.recordMacExport(imported.id, 'target', 'exported')
-    board.updateEvent(imported.id, { macSource: null, macExports: [], title: '已改名' })
+    const source = { calendarId: 'old', eventId: 'native-event', name: '工作' }
+    const event = board.addEvent(eventInput('旧日程')).event
+    event.macSource = source
+    event.macExports = [{ calendarId: 'target', eventId: 'exported' }]
     await board.flushNow()
     const reloaded = await new Board(dir).load()
-    assert.equal(reloaded.findEvent(local.id).macSource, undefined)
-    assert.deepEqual(reloaded.findEvent(imported.id).macSource, source)
-    assert.deepEqual(reloaded.findEvent(imported.id).macExports, [{ calendarId: 'target', eventId: 'exported' }])
-    const publicEvent = reloaded.list().events.find(event => event.id === imported.id)
-    assert.deepEqual(publicEvent.macSource, { calendarId: 'source', name: '工作' })
-    assert.equal(publicEvent.macExports, undefined)
+    assert.deepEqual(reloaded.findEvent(event.id).macSource, source)
+    assert.deepEqual(reloaded.findEvent(event.id).macExports, event.macExports)
+    reloaded.updateEvent(event.id, { title: '新标题', macSource: null, macExports: [] })
+    assert.deepEqual(reloaded.findEvent(event.id).macSource, source)
+    assert.deepEqual(reloaded.findEvent(event.id).macExports, event.macExports)
   })
 })

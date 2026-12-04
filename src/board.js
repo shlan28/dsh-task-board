@@ -2,7 +2,7 @@
 // 会话操作（建会话、派发提示词）由 host.js 负责，这里只记录状态。
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { normalizeEvent, normalizeMacSource, readEventInput } from './calendar.js'
+import { normalizeEvent, readEventInput } from './calendar.js'
 
 export const COLUMNS = ['todo', 'doing', 'review', 'done']
 export const COLUMN_SET = new Set(COLUMNS)
@@ -272,13 +272,12 @@ export class Board {
   }
 
   /** 新建日程；时间、标题与说明由 calendar.js 统一校验。 */
-  addEvent(input, macSource = null) {
+  addEvent(input) {
     const read = readEventInput(input)
     if (!read.ok) return read
     const event = {
       id: newId('e'),
       ...read.value,
-      ...(macSource ? { macSource } : {}),
       taskId: null,
       createdAt: this.now(),
       updatedAt: this.now(),
@@ -286,22 +285,6 @@ export class Board {
     this.events.push(event)
     this.touch()
     return { ok: true, event }
-  }
-
-  importMacEvent(input, source) {
-    const macSource = normalizeMacSource(source)
-    if (!macSource) return { ok: false }
-    if (this.events.some(event => event.macSource?.calendarId === macSource.calendarId && event.macSource.eventId === macSource.eventId)) {
-      return { ok: true, skipped: true }
-    }
-    return this.addEvent(input, macSource)
-  }
-
-  recordMacExport(id, calendarId, eventId) {
-    const event = this.findEvent(id)
-    if (!event) return
-    event.macExports = [...(event.macExports || []).filter(entry => entry.calendarId !== calendarId), { calendarId, eventId }]
-    this.touch()
   }
 
   /** 局部更新日程；只接受 title/note/date/start/end，taskId 只能走关联操作。 */

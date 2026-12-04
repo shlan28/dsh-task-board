@@ -80,36 +80,6 @@ export function normalizeEvent(raw) {
   }
 }
 
-const MINUTE_MS = 60_000
-
-/** Return the instant only when this local minute resolves unambiguously. */
-export function wallMinuteToInstant(date, minute) {
-  if (!normalizeDate(date) || !Number.isInteger(minute) || minute < 0 || minute > 1440) return null
-  const civil = Date.parse(date + 'T00:00:00Z') + minute * MINUTE_MS
-  const offsets = new Set([-1, 0, 1].map(day => new Date(civil + day * 86_400_000).getTimezoneOffset()))
-  const matches = [...offsets].map(offset => civil + offset * MINUTE_MS)
-    .filter(instant => instant - new Date(instant).getTimezoneOffset() * MINUTE_MS === civil)
-  return matches.length === 1 ? matches[0] : null
-}
-
-function localWallMinute(instant) {
-  if (!Number.isFinite(instant)) return null
-  const local = new Date(instant)
-  const wall = new Date(instant - local.getTimezoneOffset() * MINUTE_MS)
-  if (!Number.isFinite(wall.getTime())) return null
-  const date = wall.toISOString().slice(0, 10)
-  const minute = local.getHours() * 60 + local.getMinutes()
-  const resolved = wallMinuteToInstant(date, minute)
-  return resolved !== null && instant >= resolved && instant < resolved + MINUTE_MS ? { date, minute } : null
-}
-
-export function macEventToBoard(event) {
-  const start = localWallMinute(event.start)
-  const end = localWallMinute(event.end)
-  if (!start || !end || event.start >= event.end) return { ok: false }
-  return readEventInput({ title: event.title, note: event.note, date: start.date, endDate: end.date, start: start.minute, end: end.minute })
-}
-
 export function validMacId(value) {
   return typeof value === 'string' && value.length > 0 && value.length <= 512 && !/[\u0000-\u001f]/.test(value)
 }

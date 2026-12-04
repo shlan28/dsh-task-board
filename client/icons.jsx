@@ -109,8 +109,3 @@ export function IconSparkleAvatar({ size = 26 }) {
     ),
   )
 }
-
-export const IconFilter = props => React.createElement(Svg, props,
-  React.createElement('path', { d: 'M4 6h16M7 12h10M10 18h4' }))
-export const IconTransfer = props => React.createElement(Svg, props,
-  React.createElement('path', { d: 'M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4' }))

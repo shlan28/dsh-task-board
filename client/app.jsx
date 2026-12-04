@@ -2,7 +2,7 @@
 import React from 'react'
 import { formatDateTime, formatRelative, getClientContext, localeId, useT } from './i18n.js'
 import { doneInRange } from './done-range.js'
-import { CalendarPanel, CalendarFilterDialog, EventDialog, EventTaskDialog, MacCalendarDialog, calendarSourceKey } from './calendar.jsx'
+import { CalendarPanel, EventDialog, EventTaskDialog } from './calendar.jsx'
 import { addDays, eventOnDay, formatWeekRange, todayKey, weekDays } from './week.js'
 import {
   IconAgent,
@@ -12,7 +12,6 @@ import {
   IconChevronLeft,
   IconClock,
   IconExternal,
-  IconFilter,
   IconFolder,
   IconLayers,
   IconPencil,
@@ -23,7 +22,6 @@ import {
   IconSpark,
   IconSparkleAvatar,
   IconStop,
-  IconTransfer,
   IconTrash,
   IconX,
 } from './icons.jsx'
@@ -46,7 +44,6 @@ import {
   setDoneRange,
   setFilter,
   setQuery,
-  setCalendarFilter,
   setState,
   setView,
   useBoardState,
@@ -863,7 +860,7 @@ function ViewTabs({ t, view }) {
   )
 }
 
-function Header({ t, view, week, onShiftWeek, tasks, query, filter, spaces, activeSpaceId, spaceCounts, activeSpace, weekEventCount, macCalendarAvailable, calendarFilterCount }) {
+function Header({ t, view, week, onShiftWeek, tasks, query, filter, spaces, activeSpaceId, spaceCounts, activeSpace, weekEventCount }) {
   const now = new Date()
   const locale = localeId()
   const calendar = view === 'calendar'
@@ -961,22 +958,6 @@ function Header({ t, view, week, onShiftWeek, tasks, query, filter, spaces, acti
             React.createElement(
               'div',
               { className: 'tb-head-bottom-actions tb-cal-head-actions' },
-              React.createElement('button', {
-                type: 'button', className: `tb-btn tb-cal-tool ${calendarFilterCount === null ? '' : 'is-filtered'}`,
-                'aria-haspopup': 'dialog',
-                title: t('Show calendars'),
-                onClick: () => setState({ dialog: { kind: 'calendar-filter' } }),
-              }, React.createElement(IconFilter, { size: 15 }),
-              React.createElement('span', { className: 'tb-cal-tool-label' }, t('Show calendars')),
-              calendarFilterCount !== null && React.createElement('span', {
-                className: 'tb-cal-tool-count', 'aria-label': t('{n} calendars selected', { n: calendarFilterCount }),
-              }, calendarFilterCount)),
-              macCalendarAvailable && React.createElement('button', {
-                type: 'button', className: 'tb-btn tb-cal-tool', 'aria-haspopup': 'dialog',
-                title: t('Import / export'),
-                onClick: () => setState({ dialog: { kind: 'mac-calendar' } }),
-              }, React.createElement(IconTransfer, { size: 15 }),
-              React.createElement('span', { className: 'tb-cal-tool-label' }, t('Import / export'))),
               React.createElement(
                 'button',
                 {
@@ -1929,9 +1910,7 @@ export function BoardPanel() {
   const activeSpaceId = spaces.some(space => space.id === state.activeSpaceId) ? state.activeSpaceId : spaces[0].id
   const activeSpace = spaces.find(space => space.id === activeSpaceId) || spaces[0]
   const spaceTasks = state.tasks.filter(task => (task.spaceId || DEFAULT_SPACE_ID) === activeSpaceId)
-  const calendarFilter = state.calendarFilter === null ? null : new Set(state.calendarFilter)
-  const weekEvents = state.events.filter(event => (calendarFilter === null || calendarFilter.has(calendarSourceKey(event)))
-    && week.some(day => eventOnDay(event, day)))
+  const weekEvents = state.events.filter(event => week.some(day => eventOnDay(event, day)))
   const eventSpaces = spaces.map(space => ({ id: space.id, label: spaceName(space, t) }))
   const spaceCounts = {}
   for (const task of state.tasks) {
@@ -1976,9 +1955,6 @@ export function BoardPanel() {
       spaceCounts,
       activeSpace,
       weekEventCount: weekEvents.length,
-      macCalendarAvailable: state.macCalendarAvailable,
-      calendarFilterCount: calendarFilter === null ? null
-        : [...new Set(['board', ...state.events.map(calendarSourceKey)])].filter(id => calendarFilter.has(id)).length,
     }),
     state.error && !state.loaded
       ? React.createElement(
@@ -1993,7 +1969,6 @@ export function BoardPanel() {
         : state.view === 'calendar'
           ? React.createElement(CalendarPanel, {
               t, week, events: weekEvents,
-              onResetFilter: calendarFilter?.size === 0 ? () => setCalendarFilter(null) : undefined,
             })
           : React.createElement(
               'div',
@@ -2047,8 +2022,6 @@ export function BoardPanel() {
           React.createElement(CodexAgentDialog, { t }),
         )
       : null,
-    dialogKind === 'calendar-filter' && React.createElement(CalendarFilterDialog, { t, events: state.events, filter: calendarFilter }),
-    dialogKind === 'mac-calendar' && React.createElement(MacCalendarDialog, { t, week }),
     dialogKind === 'event' && state.dialog
       ? React.createElement(EventDialog, {
           key: state.dialog.eventId || `new-${state.dialog.prefill?.date || ''}-${state.dialog.prefill?.start ?? ''}`,
