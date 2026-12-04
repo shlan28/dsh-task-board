@@ -11,7 +11,7 @@ export HTTPS_PROXY=http://127.0.0.1:7890 HTTP_PROXY=http://127.0.0.1:7890
 node scripts/build.mjs                     # 1. 改了 client/ 就重新构建，dist/client.js 要一起提交
 git add -A && git commit -m "feat: ..."     # 2. 提交改动
 npm version patch -m "chore: release %s"    # 3. 版本号 +1 并打 tag（minor / major 同理）
-npm publish                                # 4. 发布，构建客户端并验证助手
+npm publish                                # 4. 发布，自动构建客户端
 npm run sync-mirror                        # 5. 等官方落库并同步 npmmirror（必须，脚本会处理上游延迟）
 git -c http.proxy=http://127.0.0.1:7890 \
   -c https.proxy=http://127.0.0.1:7890 \
